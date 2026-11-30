@@ -156,7 +156,8 @@ async function readPhoto(file) {
   throw Error('This photo could not be compressed. Choose a smaller image.');
 }
 const photo = (src,label) => src ? '<figure><img src="'+e(src)+'" alt="'+label+'"><figcaption>'+label+'</figcaption></figure>' : '';
-const upload = (name,label) => field(name,label,'file','accept="image/jpeg,image/png,image/webp"');
+const upload = (name,label) => '<div class="photo-input-options"><label>'+e(label)+' · Upload from device<input type="file" name="'+e(name)+'" accept="image/jpeg,image/png,image/webp"></label><label>'+e(label)+' · Take photo<input type="file" name="'+e(name)+'Camera" accept="image/jpeg,image/png,image/webp" capture="environment"></label></div>';
+const selectedPhoto = (values,name) => values[name+'Camera']?.size ? values[name+'Camera'] : values[name];
 const rows = (head,data) => '<div class="wide"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 
 const activeBoq=()=>catalog||[];
@@ -695,7 +696,7 @@ function confirmedSnagEditor(c){
       field('unit','Unit','text','value="'+e(snag.unit||'')+'"')+
       '<label>Observation / recommended work<textarea name="notes">'+e(snag.notes||'')+'</textarea></label>'+
       (snag.before?'<p class="meta">A before photo is saved. Select a file only to replace it.</p>':'')+
-      '<label>Replace before photo<input type="file" name="before" accept="image/jpeg,image/png,image/webp"></label>'+
+      upload('before','Replace before photo')+
       '<div class="snag-edit-actions"><button type="submit">Save snag changes</button><button type="button" class="secondary" id="deleteConfirmedSnag'+index+'">Delete snag point</button></div></form>').join('')+'</section>';
 }
 function inspectionReport(c,rfq=false) {
@@ -862,13 +863,13 @@ function supplierWcrForm(c) {
   const draft=c.wcrDraft||c.supplierWcr;
   const photoFields=c.snags.map((line,i)=>line.result==='Pass'?'':
     '<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend>'+
-    '<label>After photo <input type="file" name="after'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+
+    upload('after'+i,'After photo')+
     (draft?.lines[i]?.after||line.after?'<p class="meta">An after photo is saved. Choose a file to replace it.</p>':'')+
     '<label>Work completed / remarks<textarea name="work'+i+'">'+e(draft?.lines[i]?.work||'')+'</textarea></label></fieldset>').join('');
   return form('wcr',field('wcr','Supplier WCR reference','text','value="'+e(draft?.reference||c.wcr||'')+'"')+
     '<label>Report remarks<textarea name="wcrRemarks">'+e(draft?.remarks||'')+'</textarea></label>'+
     field('supplierSign','Supplier signature (type full name)','text','value="'+e(draft?.signature?.name||'')+'"')+
-    '<label>Upload handwritten signature (optional)<input name="supplierSignImage" type="file" accept="image/jpeg,image/png,image/webp"></label>'+
+    upload('supplierSignImage','Handwritten signature (optional)')+
     (draft?.signature?.image?'<p class="meta">A signature image is saved.</p>':'')+
     photoFields+button('previewWcr','Save and preview reinspection report'),'Submit supplier WCR for reinspection');
 }
@@ -878,7 +879,7 @@ async function collectSupplierWcr(c,values,submitting) {
   if(!reference)throw Error('Enter the supplier WCR reference.');
   const lines=[];
   for(const [i,line] of c.snags.entries()){
-    const file=values['after'+i];
+    const file=selectedPhoto(values,'after'+i);
     const after=file?.size?await readPhoto(file):previous?.lines[i]?.after||line.after||'';
     if(submitting&&!after&&line.result!=='Pass')throw Error('Add an after photo for '+line.ref+' before submitting.');
     const work=line.result==='Pass'?(previous?.lines[i]?.work||''):String(values['work'+i]||'').trim();
@@ -886,7 +887,7 @@ async function collectSupplierWcr(c,values,submitting) {
   }
   const signer=String(values.supplierSign||'').trim();
   if(submitting&&!signer)throw Error('Enter the supplier signature before submitting.');
-  const file=values.supplierSignImage;
+  const file=selectedPhoto(values,'supplierSignImage');
   const image=file?.size?await readPhoto(file):previous?.signature?.image||'';
   return {reference,remarks:String(values.wcrRemarks||'').trim(),lines,signature:{name:signer,image}};
 }
@@ -1077,7 +1078,7 @@ function render() {
   if(c.step===9)panel=supplierWcrForm(c);
   if(c.step===10)panel=form('verify',field('inspector','Reinspecting ABFM Engineer','text','value="'+e(c.engineer||'')+'"')+
     field('inspectionDate','Date of inspection','date')+field('engineerSign','ABFM Engineer signature (type full name)')+
-    '<label>Upload handwritten signature (optional)<input name="engineerSignImage" type="file" accept="image/jpeg,image/png,image/webp"></label>'+c.snags.map((s,i)=>s.result==='Pass'?'':select('result'+i,'Decision · '+e(s.ref),['Pass','Failed','Partial'])).join('')+'<label>Engineer remarks<textarea name="remarks"></textarea></label>','Record verification');
+    upload('engineerSignImage','Handwritten signature (optional)')+c.snags.map((s,i)=>s.result==='Pass'?'':select('result'+i,'Decision · '+e(s.ref),['Pass','Failed','Partial'])).join('')+'<label>Engineer remarks<textarea name="remarks"></textarea></label>','Record verification');
   const rollbackPanel=c.step>0
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
@@ -1192,7 +1193,7 @@ function render() {
       if(c.step!==2)throw Error('Snag points can only be changed before RFQ issuance.');
       const description=String(values.description||'').trim(),unit=String(values.unit||'').trim(),qty=Number(values.qty);
       if(!description||!unit||!Number.isFinite(qty)||qty<=0)throw Error('Enter a valid work description, unit and quantity.');
-      const before=values.before?.size?await readPhoto(values.before):snag.before;
+      const beforeFile=selectedPhoto(values,'before');const before=beforeFile?.size?await readPhoto(beforeFile):snag.before;
       const oldQuoteRefs=c.bids.map(bid=>bid.reference).filter(Boolean);
       Object.assign(snag,{description,unit,qty,notes:String(values.notes||'').trim(),before});
       if(oldQuoteRefs.length){c.bids=[];delete c.award;delete c.awardedBid;delete c.quoteResubmissionRequested;}
@@ -1236,7 +1237,7 @@ function render() {
       if(!unit)throw Error('Enter the unit of measure for this BOQ scope.');
       item={...line,source:line.source||'BOQ',unit};
     }
-    Object.assign(item,{notes:v.notes,qty:Number(v.qty),before:await readPhoto(v.before)});
+    const before=selectedPhoto(v,'before');Object.assign(item,{notes:v.notes,qty:Number(v.qty),before:await readPhoto(before)});
     c.snags.push(item);
     log(c,'Engineer confirmed '+item.ref+(item.source==='Non-BOQ'?' · Non-BOQ item':''));
   });
@@ -1312,7 +1313,7 @@ function render() {
   bind('verify',async v=>{
     const engineer=String(v.inspector||'').trim(), name=String(v.engineerSign||'').trim();
     if(!engineer||!name||!v.inspectionDate)throw Error('Enter the Engineer name, signature and date of inspection.');
-    const signature={name,image:v.engineerSignImage?.size?await readPhoto(v.engineerSignImage):''};
+    const engineerImage=selectedPhoto(v,'engineerSignImage');const signature={name,image:engineerImage?.size?await readPhoto(engineerImage):''};
     if(Object.entries(v).some(([key,value])=>key.startsWith('result')&&value!=='Pass')&&!v.remarks.trim())throw Error('Enter rectification instructions for failed or partial work.');
     for(const [i,s] of c.snags.entries())if(s.result!=='Pass')s.result=v['result'+i];
     c.reinspectionVerification={engineer,date:v.inspectionDate,signature};
