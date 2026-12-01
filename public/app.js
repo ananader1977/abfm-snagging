@@ -555,12 +555,17 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[]) {
   const logo=globalThis.brand?.rahati || 'rahati.png';
   const {subtotalCents,vatCents,totalCents}=rahatiQuoteTotals(c,rates);
   const meta=(label,value,arabic)=>'<div><strong>'+label+'</strong><span>'+e(value||'–')+'</span><b lang="ar" dir="rtl">'+arabic+'</b></div>';
-  const headings=detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost','Proposed customer price / Unit','Proposed customer amount']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost','Proposed customer price'];
+  const clientView=arguments[5]===true;
+  const headings=clientView
+    ?(detailed?['SN','Item description','Photos','Qty','Unit','Unit rate','Amount']:['#','Description','Unit','Qty','Unit rate','Total'])
+    :(detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost','Proposed customer price / Unit','Proposed customer amount']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost','Proposed customer price']);
   const items=c.snags.map((line,i)=>{
     const description=(isNonBoq(line)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong><br>':'')+'<strong>'+e(line.ref)+'</strong><br>'+e(line.description);
     const rate=money(rates[i]), total=money(amount(rates[i],line.qty));
     const proposed=isNonBoq(line)&&Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
     const proposedTotal=isNonBoq(line)&&Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
+    if(clientView)return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total]
+      :[i+1,description,e(line.unit),e(line.qty),rate,total];
     return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total,proposed,proposedTotal]
       :[i+1,description,e(line.unit),e(line.qty),rate,total,proposed];
   });
@@ -579,7 +584,7 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[]) {
     [['Total Excluding VAT',subtotalCents],['5% VAT',vatCents],['Total Including VAT',totalCents]].map(([label,value])=>'<tr><th scope="row">'+label+'</th><td>'+money(value/100)+'</td></tr>').join('')+
     '</tbody></table><div class="rahati-terms"><div><strong>General Notes &amp; Special Conditions</strong><p>'+e(details.notes)+'</p></div>'+
     '<div><strong>Terms of Payment</strong><p>'+e(details.payment)+'</p></div><div><strong>Authorized Stamp</strong></div>'+
-    (c.snags.some(isNonBoq)?'<div class="rahati-nonboq-note"><strong>Non-BOQ custom scope</strong><p>These items are outside the approved BOQ. Actual cost and proposed customer price are shown separately. Enter actual cost net of any agreed discount.</p></div>':'')+'</div>'+
+    (c.snags.some(isNonBoq)?'<div class="rahati-nonboq-note"><strong>Non-BOQ custom scope</strong><p>'+(clientView?'These items are outside the approved BOQ and are priced separately.':'These items are outside the approved BOQ. Actual cost and proposed customer price are shown separately. Enter actual cost net of any agreed discount.')+'</p></div>':'')+'</div>'+
     '<div class="rahati-remarks"><strong>Remarks:</strong><div>'+e(details.remarks)+'</div></div>'+
     '<div class="quote-signatures"><div><strong>Al Bonian FM</strong><span class="quote-sign-line"></span><span>Authorized Signatory · Date: __________</span></div>'+
     '<div><strong>Authorized Signatory</strong><span class="quote-sign-line"></span><span>Signature · Date: __________</span></div></div></section>';
@@ -681,6 +686,11 @@ function attachInspectionEditor(dialog,c) {
     catch(error){c.inspectionDetails=previous;c.history=history;throw Error('Unable to save inspection details: '+error.message);}
     return 'Inspection report saved.';
   },'.inspection-document');
+}
+function assignedSnagEditor(c){
+  if(c.step!==1||!c.snags.length)return '';
+  return '<section class="confirmed-snag-editor"><h3>Snagging items added to this inspection</h3><p class="meta">Delete an item here if it was added by mistake. Review the list before publishing the inspection.</p>'+
+    c.snags.map((snag,index)=>'<div class="confirmed-snag-item"><h4>'+e(snag.ref)+' · '+(isNonBoq(snag)?'Non-BOQ custom scope':'BOQ')+'</h4><p><strong>Scope:</strong> '+e(snag.description)+'</p><p><strong>Qty:</strong> '+e(snag.qty)+' '+e(snag.unit)+'</p>'+button('deleteAssignedSnag'+index,'Delete snag item')+'</div>').join('')+'</section>';
 }
 function confirmedSnagEditor(c){
   if(c.step!==2)return '';
@@ -948,7 +958,8 @@ function report(c,type) {
   const quote=tenant||type==='DP World quotation';
   const rahatiPreview=type==='Rahati Client Preview';
   const rahatiBid=rahatiPreview?c.bids.findLast(item=>item.supplier==='Rahati Bayti'):null;
-  const clientPreview=rahatiBid?{...c,snags:c.snags.map((snag,index)=>({...snag,rate:isNonBoq(snag)?customerPrice(rahatiBid,index):snag.rate}))}:null;
+  const clientPreview=rahatiBid?{...c,rahatiQuotationDetails:{...c.rahatiQuotationDetails,...(rahatiBid.details||{})}}:null;
+  const clientPreviewRates=rahatiBid?c.snags.map((snag,index)=>isNonBoq(snag)?customerPrice(rahatiBid,index):snag.rate):[];
   const wcr=type.includes('WCR');
   if (quote && !quotationAllowed(c,c.bids[c.awardedBid])) {
     $('error').textContent=priceGateMessage;
@@ -962,11 +973,11 @@ function report(c,type) {
     dialog.setAttribute('aria-labelledby','inspection-title-0');
   }
   if (quote||rahatiPreview) {
-    dialog.classList.add('quotation-dialog');
-    dialog.setAttribute('aria-labelledby','quote-title');
+    dialog.classList.add(rahatiPreview?'rahati-quotation-dialog':'quotation-dialog');
+    dialog.setAttribute('aria-labelledby',rahatiPreview?'rahati-quote-title':'quote-title');
   }
   if(wcr)dialog.classList.add('work-completion-dialog');
-  dialog.innerHTML=(inspection ? '<div class="inspection-document">'+inspectionReport(c)+'</div>' : rfqDocument ? '<div class="inspection-document">'+inspectionReport(c,true)+'</div>' : rahatiPreview ? '<p class="preview-banner"><strong>Rahati client price preview · Draft for ABFM review · Not issued to the client</strong></p>'+quotationDocument(clientPreview,false) : quote ? quotationDocument(c,tenant) : wcr ? workCompletionReport(c) : '<h2>'+type+'</h2><p>Client '+e(c.client)+' · Location '+e(c.site)+' · Task ID '+e(c.inspection||c.id)+'</p>'+
+  dialog.innerHTML=(inspection ? '<div class="inspection-document">'+inspectionReport(c)+'</div>' : rfqDocument ? '<div class="inspection-document">'+inspectionReport(c,true)+'</div>' : rahatiPreview ? rahatiQuotationDocument(clientPreview,rahatiBid.reference,clientPreviewRates,rahatiBid.template||'detailed',[],true) : quote ? quotationDocument(c,tenant) : wcr ? workCompletionReport(c) : '<h2>'+type+'</h2><p>Client '+e(c.client)+' · Location '+e(c.site)+' · Task ID '+e(c.inspection||c.id)+'</p>'+
     rows(heads,lines))+
     (inspection?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
     (quote&&c.step<7?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
@@ -1048,7 +1059,7 @@ function render() {
     '<div id="nonBoqFields" hidden>'+field('customDescription','Non-BOQ work description')+field('customUnit','Unit of measure')+
     optionalField('customRate','ABFM BOQ Price (AED) · optional during snagging','number','min="0.01" max="100000000" step=".01"')+
     '<p class="meta">Non-BOQ items are excluded from the 21% BOQ margin check.</p></div>'+
-    field('qty','Measured quantity','number','min=".01" step=".01"')+upload('before','Before photo')+field('notes','Observation / recommended work'),'Add confirmed snag')+(c.snags.length?button('confirm','Publish inspection and confirm snags'):button('no-work','Publish inspection · no reinstatement required'));
+    field('qty','Measured quantity','number','min=".01" step=".01"')+upload('before','Before photo')+field('notes','Observation / recommended work'),'Add confirmed snag')+assignedSnagEditor(c)+(c.snags.length?button('confirm','Publish inspection and confirm snags'):button('no-work','Publish inspection · no reinstatement required'));
   if(c.step===2)panel=confirmedSnagEditor(c)+(c.snags.length?form('rfq',field('deadline','Quote deadline','date')+field('instructions','Site instructions'),'Record RFQ to Rahati Bayti and Guardian'):'');
   if(c.step===3||c.step===4){
     panel='<div class="supplier"><img id="rahati" src="'+(globalThis.brand?.rahati||'rahati.png')+'" alt="Rahati Bayti">Guardian</div>'+
@@ -1212,6 +1223,12 @@ function render() {
       log(c,'Deleted confirmed snag '+snag.ref+(oldQuoteRefs.length?' before RFQ; prior quotations cleared ('+oldQuoteRefs.join(', ')+')':''));
     });
   });
+  if(c.step===1)c.snags.forEach((snag,index)=>bind('deleteAssignedSnag'+index,()=>{
+    if(c.step!==1)throw Error('Snag items can only be deleted during Inspection Assigned.');
+    if(!window.confirm('Delete '+snag.ref+' from this inspection?'))return;
+    c.snags.splice(index,1);
+    log(c,'Deleted snag item '+snag.ref+' during Inspection Assigned');
+  }));
   bind('assign',v=>{Object.assign(c,v);move(c,1);});
   bind('rollback',v=>{
     const target=Number(v.targetStep),reason=String(v.reason||'').trim();
