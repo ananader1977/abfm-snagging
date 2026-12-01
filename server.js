@@ -324,14 +324,34 @@ async function stateApi(req,res,pathname,session){
     return respondJson(res,200,{username:account});
   }
   if(mode==='operations-action'){
-    if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can request quotation resubmission.'});
-    if(payload.action!=='reject-quotation')return respondJson(res,400,{error:'Unknown Operations action.'});
-    const reason=typeof payload.reason==='string'?payload.reason.trim().slice(0,1000):'';
-    if(!reason)return respondJson(res,400,{error:'Enter a reason for rejecting the quotation.'});
+    if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information or request quotation resubmission.'});
+    if(!['update-case-information','reject-quotation'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
     const {revision,state}=await storage.get();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Case not found.'});
+    if(payload.action==='update-case-information'){
+      if(record.step===3||record.step===9)return respondJson(res,403,{error:'Operations cannot edit cases in RFQ Issued or In Progress.'});
+      const limits={client:200,site:300,building:200,contact:200,request:5000,inspection:100,reinstatement:100};
+      const entries=payload.fields&&typeof payload.fields==='object'&&!Array.isArray(payload.fields)?Object.entries(payload.fields):[];
+      if(!entries.length||entries.some(([key,value])=>!Object.hasOwn(limits,key)||typeof value!=='string'||value.length>limits[key])){
+        return respondJson(res,400,{error:'Submit valid case information fields.'});
+      }
+      const updates=Object.fromEntries(entries.map(([key,value])=>[key,value.trim()]));
+      if(!updates.client||!updates.site)return respondJson(res,400,{error:'Client name and property / unit are required.'});
+      for(const taskId of [updates.inspection,updates.reinstatement].filter(Boolean)){
+        const duplicate=state.cases.some(other=>other.id!==record.id&&[other.inspection,other.reinstatement].some(value=>String(value||'').trim()===taskId));
+        if(duplicate)return respondJson(res,409,{error:'That CAFM task ID is already linked to another case.'});
+      }
+      const changed=Object.keys(updates).filter(key=>String(record[key]||'')!==updates[key]);
+      if(!changed.length)return respondJson(res,200,{saved:true,unchanged:true,revision});
+      Object.assign(record,updates);
+      record.history.unshift({event:'Operations updated case information · '+changed.join(', '),time:new Date().toISOString()});
+      const saved=await storage.write(revision,state,identity.username,mode);
+      return respondJson(res,200,{saved:true,revision:saved.revision});
+    }
+    const reason=typeof payload.reason==='string'?payload.reason.trim().slice(0,1000):'';
+    if(!reason)return respondJson(res,400,{error:'Enter a reason for rejecting the quotation.'});
     if(record.step!==5||!record.bids.some(bid=>bid.supplier==='Rahati Bayti')){
       return respondJson(res,409,{error:'Only a Rahati quotation at CS Approval can be returned for resubmission.'});
     }
