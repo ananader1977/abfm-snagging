@@ -120,7 +120,7 @@ async function workflowEmails(previousState,nextState){
       event='reinspection-requested';recipients=[settings.rahatiEmail,...settings.engineerEmails,record.engineerEmail||''];
     }
     if(!event)continue;
-    const reference=cleanHeader(record.reference||record.id||'Snagging case');
+    const reference=cleanHeader((record.reference||record.id||'Snagging case')+(record.tenantName?' · '+record.tenantName:''));
     const site=cleanHeader(record.site||record.property||record.location||'');
     const url=(process.env.APP_BASE_URL||'https://abfm-snagging.onrender.com').replace(/\/$/,'');
     const detail=event==='snagging-created'
@@ -137,6 +137,7 @@ async function workflowEmails(previousState,nextState){
       event==='rfq-issued'?'RFQ received · '+reference:
       event==='work-authorized'?'Work authorized · '+reference:'Reinspection requested · '+reference;
     const body=[detail,'','Case: '+reference,site?'Property / site: '+site:'',
+      record.tenantName?'Tenant name: '+cleanHeader(record.tenantName):'',
       record.rfq?.deadline?'Quotation deadline: '+record.rfq.deadline:'',
       record.order?'Order: '+record.order:'',
       record.ordered?'Order confirmation: '+record.ordered:'',
@@ -332,7 +333,7 @@ async function stateApi(req,res,pathname,session){
     if(!record)return respondJson(res,404,{error:'Case not found.'});
     if(payload.action==='update-case-information'){
       if(record.step===3||record.step===9)return respondJson(res,403,{error:'Operations cannot edit cases in RFQ Issued or In Progress.'});
-      const limits={client:200,site:300,building:200,contact:200,request:5000,inspection:100,reinstatement:100};
+      const limits={client:200,site:300,tenantName:200,building:200,contact:200,request:5000,inspection:100,reinstatement:100};
       const entries=payload.fields&&typeof payload.fields==='object'&&!Array.isArray(payload.fields)?Object.entries(payload.fields):[];
       if(!entries.length||entries.some(([key,value])=>!Object.hasOwn(limits,key)||typeof value!=='string'||value.length>limits[key])){
         return respondJson(res,400,{error:'Submit valid case information fields.'});
