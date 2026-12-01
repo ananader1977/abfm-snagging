@@ -19,13 +19,18 @@ function applySupplierAction(c,user,body,now=new Date()) {
     if(!reference||!Array.isArray(rates)||rates.length!==c.snags.length||!rates.length||rates.some(rate=>!Number.isFinite(rate)||rate<0||rate>1e8||cents(rate)/100!==rate)){
       throw new StorageError(400,'Enter a quotation reference and a valid rate for every quotation line.');
     }
+    const customerRates=body.customerRates;
+    if(!Array.isArray(customerRates)||customerRates.length!==c.snags.length||c.snags.some((line,index)=>{
+      const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'), rate=customerRates[index];
+      return nonBoq?(!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate):(rate!==null&&rate!==undefined);
+    }))throw new StorageError(400,'Enter a proposed customer price for each Non-BOQ line. BOQ lines must not include a customer price.');
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks'];
     const details=Object.fromEntries(['detailed','standard'].filter(format=>body.details?.[format]).map(format=>[
       format,Object.fromEntries(keys.filter(key=>typeof body.details[format][key]==='string').map(key=>[key,inputText(body.details[format][key],2000)]))
     ]));
     const template=body.template==='standard'?'standard':'detailed';
-    c.bids.push({supplier:user.supplier,reference,rates,total,details,template});
+    c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,details,template});
     c.step=4;
     const resubmission=Boolean(c.quoteResubmissionRequested);
     delete c.quoteResubmissionRequested;
