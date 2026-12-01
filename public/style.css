@@ -279,3 +279,30 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .rahati-rfq img{width:min(160px,35%);height:auto;object-fit:contain}
 .rahati-rfq div{text-align:right;color:#303744}
 .manual-quotation-help{display:block;margin:-6px 0 10px;color:#555}
+
+.rahati-heading>.rahati-company-details{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:11px;line-height:1.2}
+.rahati-company-details strong{color:#174f9a;font-size:14px}
+.rahati-quote-top{display:flex;justify-content:space-between;padding:7px;border:1px solid #303744;margin:6px 0}
+.rahati-quote-top>div{line-height:1.6}
+.rahati-general-heading,.rahati-vendor-heading,.rahati-notes-heading{background:#303744!important;color:#fff!important}
+.rahati-tech-heading{background:#355b8c!important;color:#fff!important}
+.rahati-scope-summary{border:1px solid #111;padding:5px;margin:4px 0}
+.rahati-technical-grid{width:100%}
+.rahati-technical-grid td:first-child{width:5%;text-align:center}
+.rahati-technical-grid td:nth-child(2){width:58%}
+.rahati-response-highlight{display:block;background:#ffff00;padding:3px;font-weight:bold}
+.rahati-items table{width:100%}
+.rahati-offer-terms{margin:7px 0;text-align:center;font-weight:bold}
+.rahati-offer-terms p{margin:4px}
+.rahati-advance-note{color:#111}
+.rahati-vendor-details{border:1px solid #111;padding:6px}
+.rahati-general-notes{white-space:pre-wrap;border:1px solid #111;padding:6px}
+.rahati-payment-grid{display:grid;grid-template-columns:1fr 2fr 1fr;border:1px solid #111;margin-top:7px;break-inside:avoid}
+.rahati-payment-grid section{padding:7px;min-height:70px}
+.rahati-payment-grid section+section{border-left:1px solid #111}
+.rahati-payment-grid p{margin:5px 0}
+.supplier-quotation-terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border:1px solid #c7cbd2;padding:12px;margin:10px 0}
+.supplier-quotation-terms legend{font-weight:700;padding:0 5px}
+.supplier-quotation-terms label{display:grid;gap:4px}
+@media(max-width:600px){.supplier-quotation-terms{grid-template-columns:1fr}.rahati-heading{grid-template-columns:1fr 1fr}.rahati-heading>.rahati-company-details{grid-column:1/-1;align-items:flex-start;text-align:left}.rahati-payment-grid{grid-template-columns:1fr}}
+@media print{.rahati-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact}.rahati-payment-grid,.rahati-technical-grid tr{break-inside:avoid}}
