@@ -1041,6 +1041,19 @@ function findScopes(catalog,query) {
   const highest=Math.max(0,...ranked.map(match=>match.score));
   return {matches:ranked.filter(match=>match.score===highest).map(match=>match.line),partial:true};
 }
+function caseInformationEditor(c){
+  return '<details class="case-information-editor"><summary>Edit case information</summary>'+
+    '<p class="meta">Update the client and property details or CAFM task IDs. Saving records the change in the case history.</p>'+
+    form('caseInformation',
+      field('client','Client name','text','maxlength="200" value="'+e(c.client||'')+'"')+
+      field('site','Property / unit','text','maxlength="300" value="'+e(c.site||'')+'"')+
+      optionalField('building','Building name','text','maxlength="200" value="'+e(c.building||'')+'"')+
+      optionalField('contact','Requester / contact','text','maxlength="200" value="'+e(c.contact||'')+'"')+
+      '<label>Request details<textarea name="request" maxlength="5000">'+e(c.request||'')+'</textarea></label>'+
+      optionalField('inspection','Inspection CAFM task ID','text','maxlength="100" value="'+e(c.inspection||'')+'"')+
+      optionalField('reinstatement','Reinstatement CAFM task ID','text','maxlength="100" value="'+e(c.reinstatement||'')+'"'),
+      'Save case information')+'</details>';
+}
 function render() {
   $('cases').innerHTML=cases.map((c,i)=>'<button class="secondary" id="case'+i+'">'+e(c.id)+' · '+e(c.site)+'</button>').join('');
   for (const [i,c] of cases.entries()) $('case'+i).onclick=()=>{selected=c.id;render();};
@@ -1109,7 +1122,7 @@ function render() {
   const rollbackPanel=c.step>0
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
-  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1><p class="meta">'+e(c.id)+' · '+e(c.client)+' · '+e(c.contact)+'</p>'+(c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+'<p>'+e(c.request)+'</p><p class="meta">CAFM '+e(c.inspection||'—')+' / '+e(c.reinstatement||'—')+'</p>'+
+  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+'<p class="meta">'+e(c.id)+' · '+e(c.client)+' · '+e(c.contact)+'</p>'+(c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+'<p>'+e(c.request)+'</p><p class="meta">CAFM '+e(c.inspection||'—')+' / '+e(c.reinstatement||'—')+'</p>'+
     '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol><h2>'+steps[c.step]+'</h2>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
@@ -1120,6 +1133,18 @@ function render() {
      (hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
+  bind('caseInformation',values=>{
+    const updates=Object.fromEntries(['client','site','building','contact','request','inspection','reinstatement'].map(key=>[key,String(values[key]||'').trim()]));
+    if(!updates.client||!updates.site)throw Error('Client name and property / unit are required.');
+    const ids=[updates.inspection,updates.reinstatement].filter(Boolean);
+    if(cases.some(item=>item.id!==c.id&&[item.inspection,item.reinstatement].some(value=>ids.includes(String(value||'').trim())))){
+      throw Error('This CAFM task ID is already linked to another case.');
+    }
+    const changed=Object.keys(updates).filter(key=>String(c[key]||'')!==updates[key]);
+    if(!changed.length)return;
+    Object.assign(c,updates);
+    log(c,'ABFM updated case information · '+changed.join(', '));
+  });
   if ($('snag')) {
     const fields=$('snag').elements;
     const resultList=$('scopeResults');
