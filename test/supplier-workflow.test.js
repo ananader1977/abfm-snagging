@@ -15,7 +15,7 @@ test('only assigned supplier can submit once and receives no selling rates',()=>
   assert.equal(view.items[0].rate,undefined);
   assert.equal(view.items[0].profit,undefined);
   assert.throws(()=>applySupplierAction(c,client,{action:'quote',rates:[70],reference:'RB-1'}),e=>e.status===403);
-  applySupplierAction(c,rahati,{action:'quote',rates:[70],reference:'RB-1'});
+  applySupplierAction(c,rahati,{action:'quote',rates:[70],reference:'RB-1',manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
   assert.equal(c.bids[0].total,140);
   assert.equal(c.snags[0].rate,121);
   assert.equal(supplierStage(rahati,c),'quotation-submitted');
