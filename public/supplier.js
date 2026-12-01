@@ -35,20 +35,24 @@ function wireSubmit(form,handler){
   };
 }
 function quotationForm(record,c){
-  const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ');
-  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ item instruction:</strong> Enter your net rate after applying a 20% discount to the quoted price. ABFM Procurement will issue the LPO for these lines at the discounted rate.</p>':'';
-  const inputs=record.items.map((line,i)=>field('rate'+i,e(line.ref)+' · '+e(line.description)+' · '+
-    (Number.isFinite(line.vendorBudget)?'Target budget '+money(line.vendorBudget):'Non-BOQ · excluded from target')+' · Qty '+line.qty,'number',
-    'min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'"')).join('');
+  const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
+  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter both your actual cost and proposed price to the customer for each Non-BOQ line. The proposed price contributes to the overall target. Your actual costs remain the quotation cost. Any agreed 20% net rate instruction still applies.</p>':'';
+  const inputs=record.items.map((line,i)=>{
+    const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
+    return field('rate'+i,e(line.ref)+' · '+e(line.description)+' · '+
+      (Number.isFinite(line.vendorBudget)?'Vendor budget '+money(line.vendorBudget):'Non-BOQ actual cost')+' · Qty '+line.qty,'number',
+      'min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'"')+
+      (nonBoq?field('customerRate'+i,'Proposed customer price · '+e(line.ref),'number','min=".01" max="100000000" step=".01" required'):'');
+  }).join('');
   return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+field('reference','Quotation reference')+inputs+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
     '<button id="supplierPreview" type="button">Preview quotation</button><button type="submit">Submit quotation</button></form>';
 }
-function previewSupplierQuotation(c,reference,rates,template,onReference){
+function previewSupplierQuotation(c,reference,rates,customerRates,template,onReference){
   const dialog=document.createElement('dialog');
   dialog.className='rahati-quotation-dialog';
   dialog.setAttribute('aria-labelledby','rahati-quote-title');
-  const display=()=>rahatiQuotationDocument(c,reference,rates,template);
+  const display=()=>rahatiQuotationDocument(c,reference,rates,template,customerRates);
   const specs=rahatiFieldSpecs.filter(([key])=>template==='detailed'||!['requester','location','task','response','instructions'].includes(key));
   dialog.innerHTML=display()+quotationEditor(specs,rahatiQuotationFields(c,reference,template))+
     '<button class="edit-quotation secondary" type="button">Edit quotation details</button><span class="quote-save-status" role="status"></span> '+
@@ -163,29 +167,30 @@ function renderAssigned(message){
   const quote=$('supplierQuote');
   if(quote){
     const rates=()=>record.items.map((_,i)=>readRate(quote.elements['rate'+i].value));
+    const customerRates=()=>record.items.map((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?readRate(quote.elements['customerRate'+i].value):null);
     const update=()=>{
-      const target=$('supplierTarget'), current=rates();
+      const target=$('supplierTarget'), current=rates(), proposed=customerRates();
       if(!Number.isFinite(record.targetBudget)){target.textContent='Overall target budget is unavailable.';return;}
-      const base='Overall target budget: '+money(record.targetBudget)+' before VAT.';
-      const boqLines=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source!=='Non-BOQ'&&!String(line.ref||'').startsWith('NBOQ-'));
-      if(!boqLines.length){target.classList.remove('error');target.textContent='No BOQ items are subject to the target budget. Non-BOQ items are excluded.';return;}
-      if(boqLines.some(({index})=>current[index]===null)){target.classList.remove('error');target.textContent=base+' Enter all BOQ rates to check your quotation.';return;}
-      const subtotalCents=boqLines.reduce((sum,{line,index})=>sum+Math.round(Number(current[index])*Number(line.qty)*100),0);
-      const subtotal=subtotalCents/100;
-      const over=subtotalCents>Math.round(record.targetBudget*100);
+      const nonBoq=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
+      if(nonBoq.some(({index})=>proposed[index]===null)){target.classList.remove('error');target.textContent='Enter a proposed customer price for every Non-BOQ line to calculate the combined target.';return;}
+      const adjusted=record.targetBudget+nonBoq.reduce((sum,{line,index})=>sum+Math.round(proposed[index]*line.qty*.79*100)/100,0);
+      const base='Overall target budget: '+money(adjusted)+' before VAT.';
+      if(current.some(rate=>rate===null)){target.classList.remove('error');target.textContent=base+' Enter all actual costs to check your quotation.';return;}
+      const cost=record.items.reduce((sum,line,index)=>sum+Math.round(current[index]*line.qty*100)/100,0);
+      const over=cost>adjusted;
       target.classList.toggle('error',over);
-      target.textContent=base+' Your BOQ subtotal: '+money(subtotal)+'. Non-BOQ items are excluded. '+(over?'Your BOQ subtotal exceeds the target. Review your rates before submitting.':'Your BOQ quotation is within the target.');
+      target.textContent=base+' Combined actual costs: '+money(cost)+'. '+(over?'Actual costs exceed the target. Review actual costs or proposed customer prices.':'Combined actual costs are within the target.');
     };
     quote.addEventListener('input',update);
     update();
     $('supplierPreview').onclick=()=>{
       if(!quote.reportValidity())return;
-      const current=rates();
-      if(current.some(rate=>rate===null))return showError('Enter all quoted rates first.');
-      previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,quote.elements.template.value,value=>{quote.elements.reference.value=value;});
+      const current=rates(), proposed=customerRates();
+      if(current.some(rate=>rate===null)||record.items.some((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))&&proposed[i]===null))return showError('Enter every actual cost and each Non-BOQ proposed customer price.');
+      previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,proposed,quote.elements.template.value,value=>{quote.elements.reference.value=value;});
     };
     wireSubmit(quote,async fields=>{
-      await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),template:fields.get('template'),details:c.rahatiQuotationDetails});
+      await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),template:fields.get('template'),details:c.rahatiQuotationDetails});
       await loadAssigned('Your quotation was submitted to ABFM.');
     });
   }
