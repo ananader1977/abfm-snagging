@@ -37,9 +37,8 @@ function wireSubmit(form,handler){
 function quotationForm(record,c){
   const savedQuote=record.quotations?.at(-1);
   const savedDetails=savedQuote?.details?.detailed||savedQuote?.details?.standard||{};
-  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dubai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const quoteTerms='<fieldset class="supplier-quotation-terms"><legend>Quotation details required before preview</legend>'+
-    '<label>Quotation date<input name="date" type="date" required value="'+e(savedDetails.date||today)+'"></label>'+
+    '<label>Quotation date<input name="date" type="date" required value="'+e(savedDetails.date||'')+'"></label>'+
     '<label>Offer validity (days)<input name="validityDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.validityDays||'')+'"></label>'+
     '<label>Delivery period from receipt of P.O. and permit (days)<input name="deliveryDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.deliveryDays||'')+'"></label>'+
     '<label>Work completion period from permit and advance payment (days)<input name="completionDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.completionDays||'')+'"></label></fieldset>';
