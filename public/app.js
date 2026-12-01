@@ -548,14 +548,13 @@ function rahatiExcelSummary(c,reference,rates,template) {
     [fields.reference,c.id,fields.recipient,fields.address,fields.date,subtotalCents/100,vatCents/100,totalCents/100]
   ],classNames:new Set([2]),pictures:[]};
 }
-function rahatiQuotationDocument(c,reference,rates,template,customerRates=[]) {
+function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],clientView=false) {
   const detailed=template==='detailed';
   const details=rahatiQuotationFields(c,reference,template);
   const date=details.date.split('-').reverse().join('/');
   const logo=globalThis.brand?.rahati || 'rahati.png';
   const {subtotalCents,vatCents,totalCents}=rahatiQuoteTotals(c,rates);
   const meta=(label,value,arabic)=>'<div><strong>'+label+'</strong><span>'+e(value||'–')+'</span><b lang="ar" dir="rtl">'+arabic+'</b></div>';
-  const clientView=arguments[5]===true;
   const headings=clientView
     ?(detailed?['SN','Item description','Photos','Qty','Unit','Unit rate','Amount']:['#','Description','Unit','Qty','Unit rate','Total'])
     :(detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost','Proposed customer price / Unit','Proposed customer amount']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost','Proposed customer price']);
