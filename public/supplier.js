@@ -36,7 +36,7 @@ function wireSubmit(form,handler){
 }
 function quotationForm(record,c){
   const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ lines are excluded from the BOQ target check. The agreed 20% net rate instruction applies.</p>':'';
+  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ client prices are included in the overall target. The agreed 20% net rate instruction applies.</p>':'';
   const lines=record.items.map((line,i)=>{
     const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
     const suggested=Number.isFinite(line.vendorBudget)&&line.vendorBudget>0?Math.ceil(line.vendorBudget/.79*100)/100:'';
