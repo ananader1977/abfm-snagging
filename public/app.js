@@ -1160,7 +1160,11 @@ function render() {
       fields.reference.value=draft?.reference??saved?.reference??'';
       inputs.forEach((input,i)=>{
         input.value=draft?.rates[i]??saved?.rates[i]??(rahati?budgets[i]??'':'');
-        if(customerInputs[i])customerInputs[i].value=draft?.customerRates?.[i]??saved?.customerRates?.[i]??'';
+        if(customerInputs[i]){
+          customerInputs[i].value=draft?.customerRates?.[i]??saved?.customerRates?.[i]??'';
+          customerInputs[i].parentElement.hidden=!rahati;
+          customerInputs[i].disabled=!rahati;
+        }
       });
       const missing=budgets.filter(rate=>rate===null).length;
       $('bidBudgetStatus').textContent=saved
@@ -1249,6 +1253,18 @@ function render() {
     move(c,3);
   });
   bind('bid',v=>recordBid(c,v.supplier,v.reference,c.snags.map((_,i)=>readRate(v['rate'+i])),c.snags.map((s,i)=>isNonBoq(s)?readRate(v['customerRate'+i]):null)));
+  if($('award')){
+    const award=$('award');
+    const syncSuggestedPrices=()=>{
+      const bid=c.bids[Number(award.elements.bid.value)];
+      for(const [i,snag] of c.snags.entries())if(isNonBoq(snag)){
+        const field=award.elements['sell'+i];
+        if(field&&Number.isFinite(bid?.customerRates?.[i]))field.value=bid.customerRates[i];
+      }
+    };
+    award.elements.bid.addEventListener('change',syncSuggestedPrices);
+    syncSuggestedPrices();
+  }
   bind('award',v=>{
     for(const [i,snag] of c.snags.entries())if(snag.source==='Non-BOQ'){
       const entered=readRate(v['sell'+i]);
