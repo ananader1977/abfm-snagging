@@ -588,6 +588,26 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     '<div class="quote-signatures"><div><strong>Al Bonian FM</strong><span class="quote-sign-line"></span><span>Authorized Signatory · Date: __________</span></div>'+
     '<div><strong>Authorized Signatory</strong><span class="quote-sign-line"></span><span>Signature · Date: __________</span></div></div></section>';
 }
+function showRecordedRahatiQuotation(c,bid) {
+  if(!bid||bid.supplier!=='Rahati Bayti')return;
+  const template=bid.template==='standard'?'standard':'detailed';
+  const quoteCase={...c,rahatiQuotationDetails:{...c.rahatiQuotationDetails,...(bid.details||{})}};
+  const rates=Array.isArray(bid.rates)?bid.rates:[];
+  const customerRates=Array.isArray(bid.customerRates)?bid.customerRates:[];
+  if(rates.length!==c.snags.length)return;
+  const dialog=document.createElement('dialog');
+  dialog.className='rahati-quotation-dialog';
+  dialog.setAttribute('aria-labelledby','rahati-quote-title');
+  dialog.innerHTML=rahatiQuotationDocument(quoteCase,bid.reference,rates,template,customerRates)+
+    '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> <button class="summary secondary" type="button">Download Excel summary</button> <button class="dismiss secondary" type="button">Close</button>';
+  document.body.append(dialog);
+  dialog.querySelector('.print').onclick=()=>window.print();
+  dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,bid.reference+'-Rahati-'+template);
+  dialog.querySelector('.summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(quoteCase,bid.reference,rates,template),bid.reference+'-Rahati-Summary');
+  dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.showModal();
+}
 function showRahatiQuotation(c,bidForm) {
   const formData=new FormData(bidForm);
   if (formData.get('supplier')!=='Rahati Bayti' || !bidForm.reportValidity())return;
@@ -1095,7 +1115,9 @@ function render() {
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
     (c.snags.length?rows(['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map(s=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending')])):'')+
     (c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+(c.published&&c.snags.length?button('rfqDocument','RFQ document · Print PDF')+' ':'')+(c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
-    (c.bids.length?button('quoteSummary','Download quotation summary · Excel')+' ':'')+(hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
+    (c.bids.length?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
+     c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+
+     (hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
   if ($('snag')) {
@@ -1309,6 +1331,10 @@ function render() {
   });
   bind('authorize',v=>{Object.assign(c,v);c.days=duration(total(c))??Number(v.days);log(c,'Client approval '+v.approval);move(c,8);});
   bind('start',v=>{if(v.started<c.ordered)throw Error('Start date precedes order confirmation.');c.started=v.started;move(c,9);});
+  c.bids.filter(bid=>bid.supplier==='Rahati Bayti').forEach((bid,index)=>{
+    const actual=$('actualRahatiQuote'+index);
+    if(actual)actual.onclick=()=>showRecordedRahatiQuotation(c,bid);
+  });
   if($('rahatiClientPreview'))$('rahatiClientPreview').onclick=()=>report(c,'Rahati Client Preview');
   if($('quoteSummary'))$('quoteSummary').onclick=()=>{
     const summary=quotationSummaryData(c);
