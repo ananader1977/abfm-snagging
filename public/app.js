@@ -652,7 +652,7 @@ const inspectionHeaderFields=[
 const inspectionItems=c=>c.snags.length?c.snags:[{location:c.site,notes:'No reinstatement work is required.'}];
 const hasRahatiClientPreview=c=>{
   const bid=c.bids?.findLast(item=>item.supplier==='Rahati Bayti');
-  return Boolean(bid&&c.snags.some(isNonBoq)&&c.snags.every((snag,index)=>!isNonBoq(snag)||Number.isFinite(customerPrice(bid,index))));
+  return Boolean(bid&&c.snags.every((snag,index)=>!isNonBoq(snag)||Number.isFinite(customerPrice(bid,index))));
 };
 function inspectionFields(c) {
   const fields={building:c.building||c.site,location:c.site,date:c.date||'',task:c.inspection||c.id,engineer:c.engineer||'',lessee:'',ackDate:'',remarks:''};
