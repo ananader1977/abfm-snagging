@@ -233,14 +233,14 @@ function isNonBoq(snag){return snag.source==='Non-BOQ'||String(snag.ref||'').sta
 function budgetUplift(c,bid) {
   if(!bid||!Array.isArray(bid.rates)||bid.rates.length!==c.snags.length||
     !c.snags.every((snag,index)=>Number.isFinite(snag.qty)&&snag.qty>0&&Number.isFinite(bid.rates[index])&&
-      (isNonBoq(snag)?Number.isFinite(customerPrice(bid,index)):Number.isFinite(snag.rate))))return null;
+      (isNonBoq(snag)&&bid.supplier==='Rahati Bayti'?Number.isFinite(customerPrice(bid,index)):Number.isFinite(snag.rate))))return null;
   const budget=c.snags.reduce((sum,snag,index)=>sum+cents(amount(bid.rates[index],snag.qty)),0);
-  const selling=c.snags.reduce((sum,snag,index)=>sum+cents(amount(isNonBoq(snag)?customerPrice(bid,index):snag.rate,snag.qty)),0);
+  const selling=c.snags.reduce((sum,snag,index)=>sum+cents(amount(isNonBoq(snag)&&bid.supplier==='Rahati Bayti'?customerPrice(bid,index):snag.rate,snag.qty)),0);
   if(!Number.isSafeInteger(budget)||!Number.isSafeInteger(selling)||selling<=0||budget<0)return null;
   return {budget,selling,meets:budget===0||BigInt(selling)*100n>=BigInt(budget)*121n,applicable:true};
 }
 function quotationAllowed(c,bid) {
-  return Boolean(bid&&c.snags.length&&c.snags.every((snag,index)=>Number.isFinite(snag.rate)||Number.isFinite(customerPrice(bid,index)))&&budgetUplift(c,bid)?.meets);
+  return Boolean(bid&&c.snags.length&&c.snags.every(snag=>Number.isFinite(snag.rate))&&budgetUplift(c,bid)?.meets);
 }
 const priceGateMessage = 'The combined customer selling prices must be at least 21% above Rahati actual costs. Approved ABFM BOQ prices apply to BOQ lines; Rahati proposed customer prices apply to Non-BOQ lines.';
 const changedRate = (snag, vendorRate) => Number.isFinite(snag.budget) && cents(snag.budget)!==cents(vendorRate);
