@@ -36,55 +36,90 @@ function wireSubmit(form,handler){
 }
 function quotationForm(record,c){
   const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope.</p>':'';
+  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ lines are excluded from the BOQ margin check.</p>':'';
   const lines=record.items.map((line,i)=>{
     const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-    const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Your rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
-      (nonBoq?'<label class="supplier-rate-field"><span>Proposed customer price (AED)</span><input name="customerRate'+i+'" type="number" min=".01" max="100000000" step=".01" required></label>':'');
+    const suggested=Number.isFinite(line.vendorBudget)&&line.vendorBudget>0?Math.ceil(line.vendorBudget/.79*100)/100:'';
+    const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Actual vendor cost (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
+      '<label class="supplier-rate-field"><span>Client price (AED)</span><input name="customerRate'+i+'" type="number" min=".01" max="100000000" step=".01" value="'+suggested+'" '+(nonBoq?'':'data-suggested="true"')+' required></label>';
     return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
   });
   return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+field('reference','Quotation reference')+
-    rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines)+
+    rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Actual and client prices'],lines)+
+    '<label class="manual-quotation-upload">Manual quotation upload (PDF or Excel, optional)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
-    '<button id="supplierPreview" type="button">Preview quotation</button><button type="submit">Submit quotation</button></form>';
+    '<button id="supplierPreviewActual" type="button">Preview actual-cost quotation</button><button id="supplierPreviewClient" type="button">Preview client-price quotation</button><button type="submit">Submit quotation</button></form>';
 }
-function previewSupplierQuotation(c,reference,rates,customerRates,template,onReference){
+function previewSupplierQuotation(c,reference,rates,customerRates,template,view,onReference){
   const dialog=document.createElement('dialog');
   dialog.className='rahati-quotation-dialog';
-  dialog.setAttribute('aria-labelledby','rahati-quote-title');
-  const display=()=>rahatiQuotationDocument(c,reference,rates,template,customerRates);
-  const specs=rahatiFieldSpecs.filter(([key])=>template==='detailed'||!['requester','location','task','response','instructions'].includes(key));
-  dialog.innerHTML=display()+quotationEditor(specs,rahatiQuotationFields(c,reference,template))+
-    '<button class="edit-quotation secondary" type="button">Edit quotation details</button><span class="quote-save-status" role="status"></span> '+
-    '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> '+
-    '<button class="vendor-summary secondary" type="button">Download Excel summary</button> <button class="dismiss secondary" type="button">Close</button>';
+  const render=()=>{
+    const client=view==='client';
+    const sheet=client
+      ?rahatiQuotationDocument(c,reference,customerRates,template,[],true)
+      :rahatiQuotationDocument(c,reference,rates,template,customerRates,false,true);
+    dialog.innerHTML=sheet+
+      '<p><strong>'+ (client?'Client-price quotation preview':'Actual-cost quotation preview')+'</strong></p>'+
+      '<button class="actual secondary" type="button">Actual-cost quotation</button> <button class="client secondary" type="button">Client-price quotation</button> '+
+      '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> '+
+      '<button class="dismiss secondary" type="button">Close</button>';
+    dialog.querySelector('.actual').onclick=()=>{view='actual';render();};
+    dialog.querySelector('.client').onclick=()=>{view='client';render();};
+    dialog.querySelector('.print').onclick=()=>window.print();
+    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,reference+'-Rahati-'+(client?'Client':'Actual')+'-'+template);
+    dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+  };
+  render();
   document.body.append(dialog);
-  dialog.querySelector('.print').onclick=()=>window.print();
-  dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,reference+'-Rahati-'+template);
-  dialog.querySelector('.vendor-summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(c,reference,rates,template),reference+'-Rahati-Summary');
-  wireQuotationEditor(dialog,display,updates=>{
-    c.rahatiQuotationDetails={...c.rahatiQuotationDetails,[template]:updates};
-    reference=updates.reference;
-    onReference(reference);
-    return 'Details applied to this quotation.';
-  });
-  dialog.querySelector('.dismiss').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.showModal();
 }
-function viewSubmittedQuotation(c,quotation){
+function viewSubmittedQuotation(c,quotation,view='actual'){
   const template=quotation.template==='standard'?'standard':'detailed';
   c.rahatiQuotationDetails=quotation.details||{};
   const dialog=document.createElement('dialog');
-  dialog.className='quotation-dialog';
-  dialog.innerHTML=rahatiQuotationDocument(c,quotation.reference,quotation.rates,template,quotation.customerRates||[])+
-    '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> <button class="dismiss secondary" type="button">Close</button>';
+  dialog.className='rahati-quotation-dialog';
+  const render=()=>{
+    const client=view==='client';
+    dialog.innerHTML=(client
+      ?rahatiQuotationDocument(c,quotation.reference,quotation.customerRates||[],template,[],true)
+      :rahatiQuotationDocument(c,quotation.reference,quotation.rates,template,quotation.customerRates||[],false,true))+
+      '<p><strong>'+(client?'Client-price quotation':'Actual-cost quotation')+'</strong></p>'+
+      '<button class="actual secondary" type="button">Actual-cost quotation</button> <button class="client secondary" type="button">Client-price quotation</button> '+
+      '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> '+
+      (quotation.manualAttachment?.data?'<button class="manual secondary" type="button">Download manual quotation</button> ':'')+
+      '<button class="dismiss secondary" type="button">Close</button>';
+    dialog.querySelector('.actual').onclick=()=>{view='actual';render();};
+    dialog.querySelector('.client').onclick=()=>{view='client';render();};
+    dialog.querySelector('.print').onclick=()=>window.print();
+    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotation.reference+'-Rahati-'+(client?'Client':'Actual')+'-'+template);
+    const manual=dialog.querySelector('.manual');
+    if(manual)manual.onclick=()=>downloadManualQuote(quotation.manualAttachment);
+    dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+  };
+  render();
   document.body.append(dialog);
-  dialog.querySelector('.print').onclick=()=>window.print();
-  dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotation.reference+'-Rahati-'+template);
-  dialog.querySelector('.dismiss').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.showModal();
+}
+function downloadManualQuote(file){
+  if(!file?.data?.startsWith('data:'))return;
+  const link=document.createElement('a');
+  link.href=file.data;link.download=String(file.name||'Rahati-quotation').replace(/[\\/]/g,'');
+  document.body.append(link);link.click();link.remove();
+}
+async function readManualQuote(file){
+  if(!file?.size)return null;
+  if(file.size>20*1024*1024)throw Error('The manual quotation must be smaller than 20 MB.');
+  const isPdf=file.type==='application/pdf'||/\\.pdf$/i.test(file.name);
+  const isXlsx=file.type==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'||/\\.xlsx$/i.test(file.name);
+  if(!isPdf&&!isXlsx)throw Error('Choose a PDF or Excel .xlsx quotation file.');
+  const mime=isPdf?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const data=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(Error('The manual quotation file could not be read.'));reader.readAsDataURL(file);
+  });
+  if(!String(data).startsWith('data:'+mime+';base64,'))throw Error('The manual quotation file format is invalid.');
+  return {name:file.name,mime,data};
 }
 function viewSubmittedWcr(c,record){
   const signed=record.supplierReport;
@@ -148,7 +183,10 @@ function renderAssigned(message){
   const stageTitle=stageNames[record.step]||'Case';
   const quotationCards=(record.quotations||[]).map((quotation,index)=>
     '<section class="supplier-submitted-quote"><h2>Rahati quotation · '+e(quotation.reference)+(index===record.quotations.length-1&&record.quotations.length>1?' · Latest submission':'')+'</h2>'+
-    '<p>Subtotal before VAT: '+money(quotation.total)+'</p><button type="button" class="view-supplier-quote" data-quote="'+index+'">View / print quotation PDF</button></section>').join('');
+    '<p>Actual cost total: '+money(quotation.total)+' · Client price total: '+money(quotation.customerTotal||0)+'</p>'+
+    '<button type="button" class="view-supplier-quote" data-quote="'+index+'" data-view="actual">View actual-cost quotation</button> '+
+    '<button type="button" class="view-supplier-quote" data-quote="'+index+'" data-view="client">View client-price quotation</button> '+
+    (quotation.manualAttachment?.data?'<button type="button" class="download-manual-quote secondary" data-quote="'+index+'">Download manual quotation</button>':'')+'</section>').join('');
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
   detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+(record.tenantName?' · '+e(record.tenantName):'')+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+(record.tenantName?'<p><strong>Tenant name:</strong> '+e(record.tenantName)+'</p>':'')+banner+
@@ -164,7 +202,11 @@ function renderAssigned(message){
       '<p>Your report was submitted and is awaiting ABFM Engineer verification.</p>')+'</article>';
   detail.querySelectorAll('.view-supplier-quote').forEach(button=>button.onclick=()=>{
     const quote=record.quotations[Number(button.dataset.quote)];
-    if(quote)viewSubmittedQuotation(c,quote);
+    if(quote)viewSubmittedQuotation(c,quote,button.dataset.view||'actual');
+  });
+  detail.querySelectorAll('.download-manual-quote').forEach(button=>button.onclick=()=>{
+    const quote=record.quotations[Number(button.dataset.quote)];
+    if(quote)downloadManualQuote(quote.manualAttachment);
   });
   const viewWcr=$('viewSupplierSignedWcr');
   if(viewWcr)viewWcr.onclick=()=>viewSubmittedWcr(c,record);
@@ -173,31 +215,51 @@ function renderAssigned(message){
   const quote=$('supplierQuote');
   if(quote){
     const rates=()=>record.items.map((_,i)=>readRate(quote.elements['rate'+i].value));
-    const customerRates=()=>record.items.map((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?readRate(quote.elements['customerRate'+i].value):null);
+    const customerRates=()=>record.items.map((_,i)=>readRate(quote.elements['customerRate'+i].value));
     const update=()=>{
       const target=$('supplierTarget'), current=rates(), proposed=customerRates();
-      if(!Number.isFinite(record.targetBudget)){target.textContent='Overall target budget is unavailable.';return;}
-      const nonBoq=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-      if(nonBoq.some(({index})=>proposed[index]===null)){target.classList.remove('error');target.textContent='Enter a proposed customer price for every Non-BOQ line to calculate the combined target.';return;}
-      const adjusted=record.targetBudget+nonBoq.reduce((sum,{line,index})=>sum+Math.round(proposed[index]*line.qty*.79*100)/100,0);
-      const base='Overall target budget: '+money(adjusted)+' before VAT.';
-      if(current.some(rate=>rate===null)){target.classList.remove('error');target.textContent=base+' Enter all actual costs to check your quotation.';return;}
-      const cost=record.items.reduce((sum,line,index)=>sum+Math.round(current[index]*line.qty*100)/100,0);
-      const over=cost>adjusted;
+      const boq=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source!=='Non-BOQ'&&!String(line.ref||'').startsWith('NBOQ-'));
+      if(!Number.isFinite(record.targetBudget)){target.textContent='Overall BOQ target budget is unavailable.';return;}
+      if(proposed.some(rate=>rate===null)){target.classList.remove('error');target.textContent='Enter both actual cost and client price for every line.';return;}
+      const base='Overall BOQ target budget: '+money(record.targetBudget)+' before VAT.';
+      if(current.some(rate=>rate===null)){target.classList.remove('error');target.textContent=base+' Enter all actual costs to check the quotation.';return;}
+      const boqActual=boq.reduce((sum,{line,index})=>sum+Math.round(current[index]*line.qty*100)/100,0);
+      const boqClient=boq.reduce((sum,{line,index})=>sum+Math.round(proposed[index]*line.qty*100)/100,0);
+      const actual=record.items.reduce((sum,line,index)=>sum+Math.round(current[index]*line.qty*100)/100,0);
+      const underBudget=boqActual>record.targetBudget+.005;
+      const shortMargin=boqClient<=0||boqActual>boqClient*.79+.005;
+      const over=underBudget||shortMargin;
       target.classList.toggle('error',over);
-      target.textContent=base+' Combined actual costs: '+money(cost)+'. '+(over?'Actual costs exceed the target. Review actual costs or proposed customer prices.':'Combined actual costs are within the target.');
+      target.textContent=base+' BOQ actual cost: '+money(boqActual)+'. BOQ client price: '+money(boqClient)+'. Total actual cost: '+money(actual)+'. '+(underBudget?'BOQ cost exceeds the target budget. ':shortMargin?'BOQ client price is too low to meet the target. ':'BOQ pricing is within target. Non-BOQ items are excluded from the BOQ target check.');
     };
-    quote.addEventListener('input',update);
+    quote.addEventListener('input',event=>{
+      const match=event.target.name?.match(/^rate(\\d+)$/);
+      if(match){
+        const i=Number(match[1]),line=record.items[i],nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
+        const customer=quote.elements['customerRate'+i];
+        if(!nonBoq&&customer?.dataset.suggested==='true'){
+          const value=readRate(event.target.value);
+          customer.value=value>0?(Math.ceil(value/.79*100)/100).toFixed(2):'';
+        }
+      }
+      if(event.target.name?.startsWith('customerRate'))delete event.target.dataset.suggested;
+      update();
+    });
     update();
-    $('supplierPreview').onclick=()=>{
+    const preview=(view)=>{
       if(!quote.reportValidity())return;
-      const current=rates(), proposed=customerRates();
-      if(current.some(rate=>rate===null)||record.items.some((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))&&proposed[i]===null))return showError('Enter every actual cost and each Non-BOQ proposed customer price.');
-      previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,proposed,quote.elements.template.value,value=>{quote.elements.reference.value=value;});
+      const current=rates(),proposed=customerRates();
+      if(current.some(rate=>rate===null)||proposed.some(rate=>rate===null))return showError('Enter both actual cost and client price for every snag line.');
+      previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,proposed,quote.elements.template.value,view);
     };
+    $('supplierPreviewActual').onclick=()=>preview('actual');
+    $('supplierPreviewClient').onclick=()=>preview('client');
     wireSubmit(quote,async fields=>{
-      await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),template:fields.get('template'),details:c.rahatiQuotationDetails});
-      await loadAssigned('Your quotation was submitted to ABFM.');
+      const file=fields.get('manualQuote');
+      const manualAttachment=file?.size?await readManualQuote(file):null;
+      await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),
+        manualAttachment,template:fields.get('template'),details:c.rahatiQuotationDetails});
+      await loadAssigned('Your actual-cost and client-price quotations were submitted to ABFM.');
     });
   }
   const wcr=$('supplierWcr');
