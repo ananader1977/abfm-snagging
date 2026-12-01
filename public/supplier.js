@@ -34,6 +34,19 @@ function wireSubmit(form,handler){
     finally{control.disabled=false;}
   };
 }
+function rahatiFileName(c,reference,view,template){
+  const safe=value=>String(value||'').normalize('NFKC').replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+  return ['RB-QR',safe(c.client)||'Client',safe(reference)||'Quotation',view,safe(template)].filter(Boolean).join('-');
+}
+function printRahatiQuotation(c,reference,view,template){
+  const previous=document.title,name=rahatiFileName(c,reference,view,template);
+  let timer;
+  const restore=()=>{document.title=previous;clearTimeout(timer);window.removeEventListener('afterprint',restore);};
+  document.title=name;
+  window.addEventListener('afterprint',restore,{once:true});
+  timer=setTimeout(restore,120000);
+  window.print();
+}
 function quotationForm(record,c){
   const savedQuote=record.quotations?.at(-1);
   const savedDetails=savedQuote?.details?.detailed||savedQuote?.details?.standard||{};
@@ -54,7 +67,7 @@ function quotationForm(record,c){
     .replace('<div class="wide">','<div class="wide supplier-quote-lines">').replace('<table>','<table class="supplier-rate-table">');
   return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+quoteTerms+
     lineTable+
-    '<label class="manual-quotation-upload">Attach your quotation in Rahati’s format (PDF or Excel; reference copy)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><small class="manual-quotation-help">This file is saved for reference and can be downloaded alongside the actual-cost and client-price quotations.</small>'+
+    '<label class="manual-quotation-upload">Attach your quotation in Rahati’s format (PDF or Excel; required before submission)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><small class="manual-quotation-help">This file is saved for reference and can be downloaded alongside the actual-cost and client-price quotations.</small>'+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
     '<button id="supplierPreviewActual" type="button">Preview actual-cost quotation</button><button id="supplierPreviewClient" type="button">Preview client-price quotation</button><button type="submit">Submit quotation</button></form>';
 }
@@ -73,8 +86,8 @@ function previewSupplierQuotation(c,reference,rates,customerRates,template,view,
       '<button class="dismiss secondary" type="button">Close</button>';
     dialog.querySelector('.actual').onclick=()=>{view='actual';render();};
     dialog.querySelector('.client').onclick=()=>{view='client';render();};
-    dialog.querySelector('.print').onclick=()=>window.print();
-    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,reference+'-Rahati-'+(client?'Client':'Actual')+'-'+template);
+    dialog.querySelector('.print').onclick=()=>printRahatiQuotation(c,reference,client?'Client':'Actual',template);
+    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,rahatiFileName(c,reference,client?'Client':'Actual',template));
     dialog.querySelector('.dismiss').onclick=()=>dialog.close();
   };
   render();
@@ -99,8 +112,8 @@ function viewSubmittedQuotation(c,quotation,view='actual'){
       '<button class="dismiss secondary" type="button">Close</button>';
     dialog.querySelector('.actual').onclick=()=>{view='actual';render();};
     dialog.querySelector('.client').onclick=()=>{view='client';render();};
-    dialog.querySelector('.print').onclick=()=>window.print();
-    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotation.reference+'-Rahati-'+(client?'Client':'Actual')+'-'+template);
+    dialog.querySelector('.print').onclick=()=>printRahatiQuotation(c,quotation.reference,client?'Client':'Actual',template);
+    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,rahatiFileName(c,quotation.reference,client?'Client':'Actual',template));
     const manual=dialog.querySelector('.manual');
     if(manual)manual.onclick=()=>downloadManualQuote(quotation.manualAttachment);
     dialog.querySelector('.dismiss').onclick=()=>dialog.close();
@@ -274,7 +287,8 @@ function renderAssigned(message){
     $('supplierPreviewClient').onclick=()=>preview('client');
     wireSubmit(quote,async fields=>{
       const file=fields.get('manualQuote');
-      const manualAttachment=file?.size?await readManualQuote(file):null;
+      if(!file?.size)throw Error('Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
+      const manualAttachment=await readManualQuote(file);
       await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),
         manualAttachment,template:fields.get('template'),details:quotationDetailValues()});
       await loadAssigned('Your actual-cost and client-price quotations were submitted to ABFM.');
