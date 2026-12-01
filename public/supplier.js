@@ -129,7 +129,7 @@ function renderAssigned(message){
   for(const record of supplierState.records){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
-    button.textContent=record.id+' · '+record.site+' · '+(stageNames[record.step]||'Case');
+    button.textContent=record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+record.site+' · '+(stageNames[record.step]||'Case');
     button.onclick=()=>{openCase=record.id;renderAssigned('');};
     list.append(button);
   }
@@ -137,7 +137,7 @@ function renderAssigned(message){
   const detail=$('supplierDetail');
   const banner='<p role="status">'+e(message)+'</p><p id="supplierError" class="error" role="alert"></p>';
   if(!record){detail.innerHTML='<article><h1>No supplier cases available</h1>'+banner+'</article>';return;}
-  const c={id:record.id,site:record.site,client:record.client,contact:record.contact,building:record.building,
+  const c={id:record.id,site:record.site,client:record.client,contact:record.contact,building:record.building,tenantName:record.tenantName||'',
     inspection:record.inspection,reinstatement:record.reinstatement,request:record.request,quotationReference:record.quotationReference,
     order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rfq:{instructions:record.instructions,deadline:record.deadline}};
   const stageTitle=stageNames[record.step]||'Case';
@@ -146,7 +146,7 @@ function renderAssigned(message){
     '<p>Subtotal before VAT: '+money(quotation.total)+'</p><button type="button" class="view-supplier-quote" data-quote="'+index+'">View / print quotation PDF</button></section>').join('');
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
-  detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+banner+
+  detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+(record.tenantName?' · '+e(record.tenantName):'')+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+(record.tenantName?'<p><strong>Tenant name:</strong> '+e(record.tenantName)+'</p>':'')+banner+
     (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
     (record.quotations?.length?quotationCards:'')+signedWcr+
     rows(['Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map(line=>[
