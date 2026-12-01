@@ -36,7 +36,7 @@ function wireSubmit(form,handler){
 }
 function quotationForm(record,c){
   const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ lines are excluded from the BOQ margin check.</p>':'';
+  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ lines are excluded from the BOQ target check. The agreed 20% net rate instruction applies.</p>':'';
   const lines=record.items.map((line,i)=>{
     const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
     const suggested=Number.isFinite(line.vendorBudget)&&line.vendorBudget>0?Math.ceil(line.vendorBudget/.79*100)/100:'';
@@ -219,15 +219,20 @@ function renderAssigned(message){
     const update=()=>{
       const target=$('supplierTarget'), current=rates(), proposed=customerRates();
       const boq=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source!=='Non-BOQ'&&!String(line.ref||'').startsWith('NBOQ-'));
-      if(!Number.isFinite(record.targetBudget)){target.textContent='Overall BOQ target budget is unavailable.';return;}
       if(proposed.some(rate=>rate===null)){target.classList.remove('error');target.textContent='Enter both actual cost and client price for every line.';return;}
+      if(!boq.length){
+        target.classList.remove('error');
+        target.textContent='No BOQ lines are included. Non-BOQ pricing is outside the BOQ target check.';
+        return;
+      }
+      if(!Number.isFinite(record.targetBudget)){target.textContent='Overall BOQ target budget is unavailable.';return;}
       const base='Overall BOQ target budget: '+money(record.targetBudget)+' before VAT.';
       if(current.some(rate=>rate===null)){target.classList.remove('error');target.textContent=base+' Enter all actual costs to check the quotation.';return;}
       const boqActual=boq.reduce((sum,{line,index})=>sum+Math.round(current[index]*line.qty*100)/100,0);
       const boqClient=boq.reduce((sum,{line,index})=>sum+Math.round(proposed[index]*line.qty*100)/100,0);
       const actual=record.items.reduce((sum,line,index)=>sum+Math.round(current[index]*line.qty*100)/100,0);
       const underBudget=boqActual>record.targetBudget+.005;
-      const shortMargin=boqClient<=0||boqActual>boqClient*.79+.005;
+      const shortMargin=boq.length>0&&(boqClient<=0||boqActual>boqClient*.79+.005);
       const over=underBudget||shortMargin;
       target.classList.toggle('error',over);
       target.textContent=base+' BOQ actual cost: '+money(boqActual)+'. BOQ client price: '+money(boqClient)+'. Total actual cost: '+money(actual)+'. '+(underBudget?'BOQ cost exceeds the target budget. ':shortMargin?'BOQ client price is too low to meet the target. ':'BOQ pricing is within target. Non-BOQ items are excluded from the BOQ target check.');
