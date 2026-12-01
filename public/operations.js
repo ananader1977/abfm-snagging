@@ -12,6 +12,73 @@ async function request(url){
   if(!response.ok)throw Error(body?.error||'The server did not confirm the request.');
   return body;
 }
+async function submitOperationAction(record,action,index,fields){
+  const response=await fetch('/api/operations-action',{method:'PUT',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({action,caseId:record.id,index,revision,...(fields?{fields}:{})})});
+  const body=await response.json().catch(()=>null);
+  if(!response.ok)throw Error(body?.error||'The server did not confirm the snag update.');
+  await load();
+  $('syncStatus').textContent=body.unchanged?'No snag changes to save.':'Snag item saved to the live database.';
+}
+function renderInspectionSnags(article,record){
+  if(record.step!==1)return;
+  const section=node('section');section.className='ops-inspection-snags';
+  section.append(node('h2','Inspection Assigned · snag items'));
+  section.append(node('p','Edit or delete an item here before publishing the inspection.','meta'));
+  const items=Array.isArray(record.snags)?record.snags:[];
+  if(!items.length)section.append(node('p','No snag items have been added yet.','meta'));
+  items.forEach((line,index)=>{
+    const card=node('div');card.className='ops-snag-row';
+    const content=node('div');content.className='ops-snag-content';
+    content.append(node('strong',(line.ref||'Snag '+(index+1))+' · '+(line.source==='Non-BOQ'?'Non-BOQ':'BOQ')));
+    const scope=node('p');scope.className='ops-snag-scope';scope.textContent=line.description||'';
+    content.append(scope);
+    const meta=node('p','Qty: '+String(line.qty??'')+' '+String(line.unit||''),'meta');content.append(meta);
+    if(line.notes)content.append(node('p','Observation: '+line.notes,'meta'));
+    if(line.before){
+      const photo=document.createElement('img');photo.src=line.before;photo.alt='Before photo';photo.className='ops-snag-photo';content.append(photo);
+    }
+    const actions=node('div');actions.className='ops-snag-actions';
+    const edit=node('button','Edit','secondary');edit.type='button';
+    const remove=node('button','Delete');remove.type='button';
+    actions.append(edit,remove);card.append(content,actions);
+    const form=document.createElement('form');form.className='ops-snag-edit-form';form.hidden=true;
+    const add=(name,label,value,type='text')=>{
+      const wrapper=node('label');wrapper.append(document.createTextNode(label));
+      let control;
+      if(name==='description'||name==='notes'){control=document.createElement('textarea');control.value=value||'';control.maxLength=name==='description'?5000:5000;}
+      else{control=document.createElement('input');control.type=type;control.value=value??'';control.maxLength=100;if(name==='qty'){control.min='0.01';control.max='100000000';control.step='0.01';control.required=true;}}
+      control.name=name;if(name==='description'||name==='unit')control.required=true;
+      wrapper.append(control);form.append(wrapper);
+    };
+    add('description','Scope of work',line.description);
+    add('qty','Qty',line.qty,'number');
+    add('unit','Unit',line.unit);
+    add('notes','Observation / recommended work',line.notes);
+    const formActions=node('div');formActions.className='ops-snag-actions';
+    const save=node('button','Save changes');save.type='submit';
+    const cancel=node('button','Cancel','secondary');cancel.type='button';
+    formActions.append(save,cancel);form.append(formActions);card.append(form);
+    edit.addEventListener('click',()=>{form.hidden=!form.hidden;});
+    cancel.addEventListener('click',()=>{form.hidden=true;});
+    remove.addEventListener('click',async()=>{
+      if(!window.confirm('Delete '+(line.ref||'this snag item')+' from the inspection?'))return;
+      remove.disabled=true;
+      try{await submitOperationAction(record,'delete-snag',index); }
+      catch(error){$('syncStatus').textContent=error.message;remove.disabled=false;}
+    });
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();save.disabled=true;
+      try{
+        const data=Object.fromEntries(new FormData(form));
+        data.qty=Number(data.qty);
+        await submitOperationAction(record,'edit-snag',index,data);
+      }catch(error){$('syncStatus').textContent=error.message;save.disabled=false;}
+    });
+    section.append(card);
+  });
+  article.append(section);
+}
 function render(){
   const list=$('cases');
   list.replaceChildren();
@@ -110,9 +177,10 @@ function render(){
   });
   editSection.append(editForm);
   article.append(editSection);
+  renderInspectionSnags(article,record);
   const quotations=rahatiQuotations(record);
   if(!quotations.length){
-    article.append(node('p','The Rahati quotation will appear here after it is received.'));
+    if(record.step!==1)article.append(node('p','The Rahati quotation will appear here after it is received.'));
     detail.append(article);
     return;
   }
