@@ -211,3 +211,8 @@ main>aside,main>section,#detail,article{min-width:0}
 main>section{overflow-wrap:anywhere}
 header img{width:54px;height:54px;flex:0 0 54px;object-fit:contain;background:#fff}
 @media(max-width:980px){main{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Keep the Operations screen vertically scrollable */
+html,body{min-height:100%;height:auto;overflow-y:auto}
+main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
