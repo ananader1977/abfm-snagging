@@ -17,10 +17,25 @@ function render(){
   list.replaceChildren();
   if(!state)return;
   const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
+  const stageFilter=$('stageFilter');
+  if(!stageFilter.dataset.ready){
+    stages.forEach((label,index)=>{
+      if(index===3||index===9)return;
+      const option=node('option',label);
+      option.value=String(index);
+      stageFilter.append(option);
+    });
+    stageFilter.dataset.ready='true';
+  }
   search.oninput=render;
-  const visible=state.cases.filter(record=>[record.id,record.tenantName,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
+  stageFilter.onchange=render;
+  const selectedStage=stageFilter.value;
+  const visible=state.cases.filter(record=>
+    (!selectedStage||record.step===Number(selectedStage))&&
+    [record.id,record.tenantName,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
+  );
   if(selected&&!visible.some(record=>record.id===selected))selected=null;
-  if(!visible.length)list.append(node('p',query?'No cases match this reference.':'No cases available.','meta'));
+  if(!visible.length)list.append(node('p',query?'No cases match this reference.':selectedStage?'No cases in this stage.':'No cases available.','meta'));
   for(const record of visible){
     const quoteReady=rahatiQuotations(record).length>0;
     const button=node('button',(record.site||'Property')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
@@ -41,6 +56,16 @@ function render(){
   const article=node('article');
   article.append(node('h1',record.site||'Snagging case'));
   article.append(node('p',record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(record.client||'')+' · '+(stages[record.step]||'Unknown stage'),'meta'));
+  article.append(node('h2','Workflow stages'));
+  const workflow=node('ol');
+  workflow.className='steps';
+  stages.forEach((label,index)=>{
+    if(index===3||index===9)return;
+    const item=node('li',label);
+    if(index===record.step)item.setAttribute('aria-current','step');
+    workflow.append(item);
+  });
+  article.append(workflow);
   article.append(node('p','Rahati quotations are view-only for Operations.'));
   const editSection=node('section');
   editSection.append(node('h2','Case information'));
