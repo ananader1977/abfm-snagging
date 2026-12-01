@@ -48,11 +48,17 @@ function applySupplierAction(c,user,body,now=new Date()) {
     }
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(clientRates[index]*line.qty),0)/100;
-    const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks'];
+    const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks','validityDays','deliveryDays','completionDays','scopeResponse','cleaningResponse','rectificationResponse','utilitiesResponse'];
     const details=Object.fromEntries(['detailed','standard'].filter(format=>body.details?.[format]).map(format=>[
       format,Object.fromEntries(keys.filter(key=>typeof body.details[format][key]==='string').map(key=>[key,inputText(body.details[format][key],2000)]))
     ]));
     const template=body.template==='standard'?'standard':'detailed';
+    const quotationDetails=body.details?.[template];
+    const quoteDate=typeof quotationDetails?.date==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(quotationDetails.date)&&Number.isFinite(Date.parse(quotationDetails.date));
+    const validDays=value=>/^\\d{1,3}$/.test(String(value||''))&&Number(value)>=1&&Number(value)<=365;
+    if(!quoteDate||!validDays(quotationDetails?.validityDays)||!validDays(quotationDetails?.deliveryDays)||!validDays(quotationDetails?.completionDays)){
+      throw new StorageError(400,'Enter the quotation date, offer validity, delivery period and completion period before submitting.');
+    }
     c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,customerTotal,manualAttachment,details,template});
     c.step=4;
     const resubmission=Boolean(c.quoteResubmissionRequested);
