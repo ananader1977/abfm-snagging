@@ -223,7 +223,35 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .supplier-rate-field span{display:block;font-size:.82rem;font-weight:600}
 .supplier-rate-field input{min-width:130px;padding:7px}
 .wide:has(.supplier-rate-field){max-width:100%;overflow-x:auto}
-.wide:has(.supplier-rate-field) table{min-width:1050px}
+.supplier-quote-lines{max-width:100%;overflow-x:hidden}
+.supplier-rate-table{width:100%;min-width:0;table-layout:fixed}
+.supplier-rate-table :is(th,td){padding:6px 4px;overflow-wrap:anywhere}
+.supplier-rate-table th:nth-child(1){width:6%}
+.supplier-rate-table th:nth-child(2){width:8%}
+.supplier-rate-table th:nth-child(3){width:11%}
+.supplier-rate-table th:nth-child(4){width:29%}
+.supplier-rate-table th:nth-child(5){width:6%}
+.supplier-rate-table th:nth-child(6){width:6%}
+.supplier-rate-table th:nth-child(7){width:10%}
+.supplier-rate-table th:nth-child(8){width:24%}
+.supplier-rate-table .supplier-rate-field{min-width:0}
+.supplier-rate-table .supplier-rate-field input{min-width:0}
+@media(max-width:780px){
+  .supplier-rate-table,.supplier-rate-table tbody{display:block;width:100%}
+  .supplier-rate-table thead{display:none}
+  .supplier-rate-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;padding:8px 0;border-bottom:1px solid #dfe1e7}
+  .supplier-rate-table tbody td{display:block;min-width:0;border:0;padding:4px}
+  .supplier-rate-table tbody td:nth-child(4),.supplier-rate-table tbody td:nth-child(7),.supplier-rate-table tbody td:nth-child(8){grid-column:1/-1}
+  .supplier-rate-table tbody td::before{display:block;font-size:.75rem;font-weight:700;color:#505565}
+  .supplier-rate-table tbody td:nth-child(1)::before{content:"Snag no."}
+  .supplier-rate-table tbody td:nth-child(2)::before{content:"Type"}
+  .supplier-rate-table tbody td:nth-child(3)::before{content:"Reference"}
+  .supplier-rate-table tbody td:nth-child(4)::before{content:"Scope of work"}
+  .supplier-rate-table tbody td:nth-child(5)::before{content:"Unit"}
+  .supplier-rate-table tbody td:nth-child(6)::before{content:"Qty"}
+  .supplier-rate-table tbody td:nth-child(7)::before{content:"Before photo"}
+  .supplier-rate-table tbody td:nth-child(8)::before{content:"Rahati rate"}
+}
 
 /* Operations layout: constrain both columns and preserve full-page scrolling */
 .operations-page{min-height:100vh;overflow-x:hidden;overflow-y:auto}
