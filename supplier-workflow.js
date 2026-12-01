@@ -33,7 +33,7 @@ function applySupplierAction(c,user,body,now=new Date()) {
       }
       const bytes=Buffer.from(match[2],'base64');
       if(!bytes.length||bytes.length>20*1024*1024)throw new StorageError(413,'The manual quotation attachment must be smaller than 20 MB.');
-      manualAttachment={name:file.name.replace(/[\\u0000-\\u001f/\\\\]/g,'').trim().slice(0,180),mime:file.mime,data:file.data};
+      manualAttachment={name:file.name.replace(/[^A-Za-z0-9._ -]/g,'_').trim().slice(0,180),mime:file.mime,data:file.data};
     }
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(customerRates[index]*line.qty),0)/100;
