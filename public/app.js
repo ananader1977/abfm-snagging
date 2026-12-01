@@ -557,7 +557,7 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[]) {
   const meta=(label,value,arabic)=>'<div><strong>'+label+'</strong><span>'+e(value||'–')+'</span><b lang="ar" dir="rtl">'+arabic+'</b></div>';
   const headings=detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost','Proposed customer price / Unit','Proposed customer amount']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost','Proposed customer price'];
   const items=c.snags.map((line,i)=>{
-    const description='<strong>'+e(line.ref)+'</strong><br>'+e(line.description);
+    const description=(isNonBoq(line)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong><br>':'')+'<strong>'+e(line.ref)+'</strong><br>'+e(line.description);
     const rate=money(rates[i]), total=money(amount(rates[i],line.qty));
     const proposed=isNonBoq(line)&&Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
     const proposedTotal=isNonBoq(line)&&Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
@@ -579,7 +579,7 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[]) {
     [['Total Excluding VAT',subtotalCents],['5% VAT',vatCents],['Total Including VAT',totalCents]].map(([label,value])=>'<tr><th scope="row">'+label+'</th><td>'+money(value/100)+'</td></tr>').join('')+
     '</tbody></table><div class="rahati-terms"><div><strong>General Notes &amp; Special Conditions</strong><p>'+e(details.notes)+'</p></div>'+
     '<div><strong>Terms of Payment</strong><p>'+e(details.payment)+'</p></div><div><strong>Authorized Stamp</strong></div>'+
-    (c.snags.some(line=>line.source==='Non-BOQ')?'<div class="rahati-nonboq-note"><strong>Non-BOQ item instruction</strong><p>Enter your net rate after applying a 20% discount to the quoted price. ABFM Procurement will issue the LPO for these lines at the discounted rate.</p></div>':'')+'</div>'+
+    (c.snags.some(isNonBoq)?'<div class="rahati-nonboq-note"><strong>Non-BOQ custom scope</strong><p>These items are outside the approved BOQ. Actual cost and proposed customer price are shown separately. Enter actual cost net of any agreed discount.</p></div>':'')+'</div>'+
     '<div class="rahati-remarks"><strong>Remarks:</strong><div>'+e(details.remarks)+'</div></div>'+
     '<div class="quote-signatures"><div><strong>Al Bonian FM</strong><span class="quote-sign-line"></span><span>Authorized Signatory · Date: __________</span></div>'+
     '<div><strong>Authorized Signatory</strong><span class="quote-sign-line"></span><span>Signature · Date: __________</span></div></div></section>';
@@ -650,6 +650,10 @@ const inspectionHeaderFields=[
   ['remarks','Inspection Remarks',false,'textarea']
 ];
 const inspectionItems=c=>c.snags.length?c.snags:[{location:c.site,notes:'No reinstatement work is required.'}];
+const hasRahatiClientPreview=c=>{
+  const bid=c.bids?.findLast(item=>item.supplier==='Rahati Bayti');
+  return Boolean(bid&&c.snags.some(isNonBoq)&&c.snags.every((snag,index)=>!isNonBoq(snag)||Number.isFinite(customerPrice(bid,index))));
+};
 function inspectionFields(c) {
   const fields={building:c.building||c.site,location:c.site,date:c.date||'',task:c.inspection||c.id,engineer:c.engineer||'',lessee:'',ackDate:'',remarks:''};
   inspectionItems(c).forEach((snag,i)=>{
@@ -711,12 +715,12 @@ function inspectionReport(c,rfq=false) {
   return pages.map((page,index)=>{
     const observationRows = page.map((s,i)=>'<tr><td>'+(index*2+i+1)+'</td><td>'+
       (s.before ? '<img class="inspection-photo" src="'+e(s.before)+'" alt="Inspection photograph for '+e(s.location)+'">' : '')+
-      '</td><td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+[s.ref,s.description,s.notes].filter(Boolean).map(e).join('<br>')+'</div></td>'+
+      '</td><td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+(isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong><br>':'')+[s.ref,s.description,s.notes].filter(Boolean).map(e).join('<br>')+'</div></td>'+
       '<td>'+e(s.qty??'')+'</td><td>'+e(s.unit||'')+'</td></tr>').join('');
     const rfqNote=rfq?'<div class="inspection-rfq-notes">'+
       (c.rfq?.deadline?'<p><strong>Quotation deadline:</strong> '+e(c.rfq.deadline)+'</p>':'')+
       (c.rfq?.instructions?'<p><strong>Site instructions:</strong> '+e(c.rfq.instructions)+'</p>':'')+
-      (c.snags.some(snag=>snag.source==='Non-BOQ')?'<p><strong>Non-BOQ item instruction:</strong> Enter your net rate after applying a 20% discount to the quoted price. ABFM Procurement will issue the LPO for these lines at the discounted rate.</p>':'')+
+      (c.snags.some(isNonBoq)?'<p><strong>Non-BOQ custom scope:</strong> These items are outside the approved BOQ. Rahati must price each separately and provide both its actual cost and proposed customer price. Enter the actual cost net of any agreed discount.</p>':'')+
       '</div>':'';
     return '<section class="inspection-sheet"><div class="inspection-heading"><img src="'+e(logo)+'" alt="Al Bonian FM">'+
       '<h2 id="inspection-title-'+index+'">'+(rfq?'Request for Quotation (RFQ)':'End of Lease Inspection Report')+'</h2></div>'+
@@ -942,6 +946,9 @@ function report(c,type) {
   const rfqDocument = type === 'RFQ document';
   const tenant=type==='Tenant quotation';
   const quote=tenant||type==='DP World quotation';
+  const rahatiPreview=type==='Rahati Client Preview';
+  const rahatiBid=rahatiPreview?c.bids.findLast(item=>item.supplier==='Rahati Bayti'):null;
+  const clientPreview=rahatiBid?{...c,snags:c.snags.map((snag,index)=>({...snag,rate:isNonBoq(snag)?customerPrice(rahatiBid,index):snag.rate}))}:null;
   const wcr=type.includes('WCR');
   if (quote && !quotationAllowed(c,c.bids[c.awardedBid])) {
     $('error').textContent=priceGateMessage;
@@ -954,12 +961,12 @@ function report(c,type) {
     dialog.classList.add('inspection-dialog');
     dialog.setAttribute('aria-labelledby','inspection-title-0');
   }
-  if (quote) {
+  if (quote||rahatiPreview) {
     dialog.classList.add('quotation-dialog');
     dialog.setAttribute('aria-labelledby','quote-title');
   }
   if(wcr)dialog.classList.add('work-completion-dialog');
-  dialog.innerHTML=(inspection ? '<div class="inspection-document">'+inspectionReport(c)+'</div>' : rfqDocument ? '<div class="inspection-document">'+inspectionReport(c,true)+'</div>' : quote ? quotationDocument(c,tenant) : wcr ? workCompletionReport(c) : '<h2>'+type+'</h2><p>Client '+e(c.client)+' · Location '+e(c.site)+' · Task ID '+e(c.inspection||c.id)+'</p>'+
+  dialog.innerHTML=(inspection ? '<div class="inspection-document">'+inspectionReport(c)+'</div>' : rfqDocument ? '<div class="inspection-document">'+inspectionReport(c,true)+'</div>' : rahatiPreview ? '<p class="preview-banner"><strong>Rahati client price preview · Draft for ABFM review · Not issued to the client</strong></p>'+quotationDocument(clientPreview,false) : quote ? quotationDocument(c,tenant) : wcr ? workCompletionReport(c) : '<h2>'+type+'</h2><p>Client '+e(c.client)+' · Location '+e(c.site)+' · Task ID '+e(c.inspection||c.id)+'</p>'+
     rows(heads,lines))+
     (inspection?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
     (quote&&c.step<7?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
@@ -1076,9 +1083,9 @@ function render() {
     '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol><h2>'+steps[c.step]+'</h2>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
-    (c.snags.length?rows(['BOQ reference','Scope','Qty','Evidence','Verification'],c.snags.map(s=>[e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending')])):'')+
+    (c.snags.length?rows(['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map(s=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending')])):'')+
     (c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+(c.published&&c.snags.length?button('rfqDocument','RFQ document · Print PDF')+' ':'')+(c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
-    (c.bids.length?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
+    (c.bids.length?button('quoteSummary','Download quotation summary · Excel')+' ':'')+(hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
   if ($('snag')) {
@@ -1286,6 +1293,7 @@ function render() {
   });
   bind('authorize',v=>{Object.assign(c,v);c.days=duration(total(c))??Number(v.days);log(c,'Client approval '+v.approval);move(c,8);});
   bind('start',v=>{if(v.started<c.ordered)throw Error('Start date precedes order confirmation.');c.started=v.started;move(c,9);});
+  if($('rahatiClientPreview'))$('rahatiClientPreview').onclick=()=>report(c,'Rahati Client Preview');
   if($('quoteSummary'))$('quoteSummary').onclick=()=>{
     const summary=quotationSummaryData(c);
     if(!summary){$('error').textContent='A supplier quotation and valid ABFM selling prices are required.';return;}
