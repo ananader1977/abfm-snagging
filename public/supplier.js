@@ -40,12 +40,14 @@ function quotationForm(record,c){
   const lines=record.items.map((line,i)=>{
     const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
     const suggested=Number.isFinite(line.vendorBudget)&&line.vendorBudget>0?Math.ceil(line.vendorBudget/.79*100)/100:'';
-    const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Actual vendor cost (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
-      '<label class="supplier-rate-field"><span>Client price (AED)</span><input name="customerRate'+i+'" type="number" min=".01" max="100000000" step=".01" value="'+suggested+'" '+(nonBoq?'':'data-suggested="true"')+' required></label>';
+    const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
+      (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED)</span><input name="customerRate'+i+'" type="number" min=".01" max="100000000" step=".01" required></label>':'');
     return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
   });
+  const lineTable=rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines)
+    .replace('<div class="wide">','<div class="wide supplier-quote-lines">').replace('<table>','<table class="supplier-rate-table">');
   return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+field('reference','Quotation reference')+
-    rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Actual and client prices'],lines)+
+    lineTable+
     '<label class="manual-quotation-upload">Manual quotation upload (PDF or Excel, optional)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
     '<button id="supplierPreviewActual" type="button">Preview actual-cost quotation</button><button id="supplierPreviewClient" type="button">Preview client-price quotation</button><button type="submit">Submit quotation</button></form>';
@@ -82,7 +84,7 @@ function viewSubmittedQuotation(c,quotation,view='actual'){
   const render=()=>{
     const client=view==='client';
     dialog.innerHTML=(client
-      ?rahatiQuotationDocument(c,quotation.reference,quotation.customerRates||[],template,[],true)
+      ?rahatiQuotationDocument(c,quotation.reference,quotation.customerRates?.map((rate,i)=>Number.isFinite(rate)?rate:(quotation.rates[i]>0?Math.ceil(quotation.rates[i]/.79*100)/100:0))||[],template,[],true)
       :rahatiQuotationDocument(c,quotation.reference,quotation.rates,template,quotation.customerRates||[],false,true))+
       '<p><strong>'+(client?'Client-price quotation':'Actual-cost quotation')+'</strong></p>'+
       '<button class="actual secondary" type="button">Actual-cost quotation</button> <button class="client secondary" type="button">Client-price quotation</button> '+
@@ -215,27 +217,26 @@ function renderAssigned(message){
   const quote=$('supplierQuote');
   if(quote){
     const rates=()=>record.items.map((_,i)=>readRate(quote.elements['rate'+i].value));
-    const customerRates=()=>record.items.map((_,i)=>readRate(quote.elements['customerRate'+i].value));
+    const customerRates=()=>record.items.map((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?readRate(quote.elements['customerRate'+i].value):null);
+    const clientRates=()=>{
+      const actual=rates(),proposed=customerRates();
+      return record.items.map((line,i)=>{
+        const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
+        return nonBoq?proposed[i]:actual[i]!==null?Math.ceil(actual[i]/.79*100)/100:null;
+      });
+    };
     const update=()=>{
-      const target=$('supplierTarget'), current=rates(), proposed=customerRates();
-      const boq=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source!=='Non-BOQ'&&!String(line.ref||'').startsWith('NBOQ-'));
-      if(proposed.some(rate=>rate===null)){target.classList.remove('error');target.textContent='Enter both actual cost and client price for every line.';return;}
-      if(!boq.length){
-        target.classList.remove('error');
-        target.textContent='No BOQ lines are included. Non-BOQ pricing is outside the BOQ target check.';
-        return;
-      }
-      if(!Number.isFinite(record.targetBudget)){target.textContent='Overall BOQ target budget is unavailable.';return;}
-      const base='Overall BOQ target budget: '+money(record.targetBudget)+' before VAT.';
-      if(current.some(rate=>rate===null)){target.classList.remove('error');target.textContent=base+' Enter all actual costs to check the quotation.';return;}
-      const boqActual=boq.reduce((sum,{line,index})=>sum+Math.round(current[index]*line.qty*100)/100,0);
-      const boqClient=boq.reduce((sum,{line,index})=>sum+Math.round(proposed[index]*line.qty*100)/100,0);
-      const actual=record.items.reduce((sum,line,index)=>sum+Math.round(current[index]*line.qty*100)/100,0);
-      const underBudget=boqActual>record.targetBudget+.005;
-      const shortMargin=boq.length>0&&(boqClient<=0||boqActual>boqClient*.79+.005);
-      const over=underBudget||shortMargin;
+      const target=$('supplierTarget'),current=rates(),proposed=customerRates();
+      const nonBoq=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
+      if(nonBoq.some(({index})=>proposed[index]===null)){target.classList.remove('error');target.textContent='Enter a client price for each Non-BOQ line to calculate the target.';return;}
+      const boqCount=record.items.length-nonBoq.length;
+      if(boqCount&&!Number.isFinite(record.targetBudget)){target.classList.remove('error');target.textContent='ABFM target budget is unavailable.';return;}
+      if(current.some(rate=>rate===null)){target.classList.remove('error');target.textContent='Enter all Rahati rates to check the overall target.';return;}
+      const targetBudget=(Number.isFinite(record.targetBudget)?record.targetBudget:0)+nonBoq.reduce((sum,{line,index})=>sum+Math.round(proposed[index]*line.qty*.79*100)/100,0);
+      const offered=record.items.reduce((sum,line,index)=>sum+Math.round(current[index]*line.qty*100)/100,0);
+      const over=offered>targetBudget+.005;
       target.classList.toggle('error',over);
-      target.textContent=base+' BOQ actual cost: '+money(boqActual)+'. BOQ client price: '+money(boqClient)+'. Total actual cost: '+money(actual)+'. '+(underBudget?'BOQ cost exceeds the target budget. ':shortMargin?'BOQ client price is too low to meet the target. ':'BOQ pricing is within target. Non-BOQ items are excluded from the BOQ target check.');
+      target.textContent='ABFM target budget: '+money(targetBudget)+' before VAT. Rahati offered price: '+money(offered)+'. '+(over?'Over target.':'Within target.');
     };
     quote.addEventListener('input',event=>{
       const match=event.target.name?.match(/^rate(\d+)$/);
@@ -253,9 +254,9 @@ function renderAssigned(message){
     update();
     const preview=(view)=>{
       if(!quote.reportValidity())return;
-      const current=rates(),proposed=customerRates();
-      if(current.some(rate=>rate===null)||proposed.some(rate=>rate===null))return showError('Enter both actual cost and client price for every snag line.');
-      previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,proposed,quote.elements.template.value,view);
+      const current=rates(),proposed=customerRates(),client=clientRates();
+      if(current.some(rate=>rate===null)||proposed.some((rate,i)=>(record.items[i].source==='Non-BOQ'||String(record.items[i].ref||'').startsWith('NBOQ-'))&&rate===null))return showError('Enter all Rahati rates and each Non-BOQ client price.');
+      previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,client,quote.elements.template.value,view);
     };
     $('supplierPreviewActual').onclick=()=>preview('actual');
     $('supplierPreviewClient').onclick=()=>preview('client');
