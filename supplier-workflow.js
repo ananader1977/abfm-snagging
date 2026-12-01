@@ -20,17 +20,29 @@ function applySupplierAction(c,user,body,now=new Date()) {
       throw new StorageError(400,'Enter a quotation reference and a valid rate for every quotation line.');
     }
     const customerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
-    if(customerRates.length!==c.snags.length||c.snags.some((line,index)=>{
-      const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'), rate=customerRates[index];
-      return nonBoq?(!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate):(rate!==null&&rate!==undefined);
-    }))throw new StorageError(400,'Enter a proposed customer price for each Non-BOQ line. BOQ lines must not include a customer price.');
+    if(customerRates.length!==c.snags.length||customerRates.some(rate=>!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate)){
+      throw new StorageError(400,'Enter a valid proposed customer price for every quotation line.');
+    }
+    let manualAttachment=null;
+    if(body.manualAttachment!=null){
+      const file=body.manualAttachment;
+      const allowed=new Set(['application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+      const match=typeof file?.data==='string'?file.data.match(/^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet);base64,([A-Za-z0-9+/]+={0,2})$/):null;
+      if(typeof file?.name!=='string'||!file.name.trim()||!allowed.has(file.mime)||!match||match[1]!==file.mime){
+        throw new StorageError(400,'Attach a PDF or Excel quotation file.');
+      }
+      const bytes=Buffer.from(match[2],'base64');
+      if(!bytes.length||bytes.length>20*1024*1024)throw new StorageError(413,'The manual quotation attachment must be smaller than 20 MB.');
+      manualAttachment={name:file.name.replace(/[\\/\\\\\\x00-\\x1f]/g,'').trim().slice(0,180),mime:file.mime,data:file.data};
+    }
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
+    const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(customerRates[index]*line.qty),0)/100;
     const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks'];
     const details=Object.fromEntries(['detailed','standard'].filter(format=>body.details?.[format]).map(format=>[
       format,Object.fromEntries(keys.filter(key=>typeof body.details[format][key]==='string').map(key=>[key,inputText(body.details[format][key],2000)]))
     ]));
     const template=body.template==='standard'?'standard':'detailed';
-    c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,details,template});
+    c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,customerTotal,manualAttachment,details,template});
     c.step=4;
     const resubmission=Boolean(c.quoteResubmissionRequested);
     delete c.quoteResubmissionRequested;
