@@ -32,7 +32,7 @@ async function verifyPassword(password,stored){
 function supplierCase(c,user){
   const submitting=c.award===user.supplier;
   return {
-    id:c.id,site:c.site,step:c.step,stage:supplierStage(user,c),deadline:c.rfq?.deadline,instructions:c.rfq?.instructions,
+    id:c.id,site:c.site,tenantName:c.tenantName||'',step:c.step,stage:supplierStage(user,c),deadline:c.rfq?.deadline,instructions:c.rfq?.instructions,
     client:c.client,contact:c.contact,building:c.building,inspection:c.inspection,reinstatement:c.reinstatement,
     request:c.request,quotationReference:c.quotationReference,order:c.order,started:c.started,submitted:c.submitted,
     items:c.snags.map(item=>({
