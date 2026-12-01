@@ -513,7 +513,7 @@ const rahatiFieldSpecs=[
 ];
 function rahatiQuotationFields(c,reference,template) {
   return {
-    date:quotationFields(c,false).date,recipient:'Al Bonian FM',address:c.site||'',phone:'',
+    date:quotationFields(c,false).date,recipient:'Al Bonian FM',address:'Latifa Bint Hamdan Street - Al Quoz 3',phone:'',
     subject:[c.tenantName,c.building||c.site].filter(Boolean).join(' - '),requester:c.contact||'',location:c.site||'',
     task:c.inspection||c.id,response:'Quoted BOQ items are listed below',instructions:c.rfq?.instructions||'',
     notes:'As agreed for this quotation.',payment:'As agreed.',remarks:'',
