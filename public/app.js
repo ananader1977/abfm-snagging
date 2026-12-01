@@ -12,6 +12,7 @@ const catalogKey='abfm-boq-rate-card-v1';
 let cases=[],catalog=null,selected,revision=null;
 let writePending=false,formEdited=false;
 const log = (c, event) => c.history.unshift({event, time:new Date().toISOString()});
+const caseLabel=c=>[c.id,c.tenantName].filter(Boolean).join(' · ');
 const move = (c, step) => { c.step=step; log(c,steps[step]); };
 
 function deviceRecords(){
@@ -1047,6 +1048,7 @@ function caseInformationEditor(c){
     form('caseInformation',
       field('client','Client name','text','maxlength="200" value="'+e(c.client||'')+'"')+
       field('site','Property / unit','text','maxlength="300" value="'+e(c.site||'')+'"')+
+      optionalField('tenantName','Tenant name','text','maxlength="200" value="'+e(c.tenantName||'')+'"')+
       optionalField('building','Building name','text','maxlength="200" value="'+e(c.building||'')+'"')+
       optionalField('contact','Requester / contact','text','maxlength="200" value="'+e(c.contact||'')+'"')+
       '<label>Request details<textarea name="request" maxlength="5000">'+e(c.request||'')+'</textarea></label>'+
@@ -1055,7 +1057,7 @@ function caseInformationEditor(c){
       'Save case information')+'</details>';
 }
 function render() {
-  $('cases').innerHTML=cases.map((c,i)=>'<button class="secondary" id="case'+i+'">'+e(c.id)+' · '+e(c.site)+'</button>').join('');
+  $('cases').innerHTML=cases.map((c,i)=>'<button class="secondary" id="case'+i+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button>').join('');
   for (const [i,c] of cases.entries()) $('case'+i).onclick=()=>{selected=c.id;render();};
   $('new').onclick=()=>{selected=undefined;render();};
   const catalog=activeBoq();
@@ -1072,7 +1074,7 @@ function render() {
   const c=cases.find(item=>item.id===selected);
   if(!c){
     $('detail').innerHTML='<article><h1>New snagging request</h1><p class="error" id="error" role="alert"></p>'+
-      form('intake',field('client','Client')+field('site','Property / unit')+'<label>Building name<input name="building"></label>'+field('contact','Requester / contact')+field('request','Request details')+
+      form('intake',field('client','Client')+field('site','Property / unit')+optionalField('tenantName','Tenant name','text','maxlength="200"')+'<label>Building name<input name="building"></label>'+field('contact','Requester / contact')+field('request','Request details')+
       '<label>Inspection CAFM task ID<input name="inspection"></label><label>Reinstatement CAFM task ID<input name="reinstatement"></label>','Register request')+'</article>';
     bind('intake',values=>{
       const ids=[values.inspection,values.reinstatement].map(x=>x.trim()).filter(Boolean);
@@ -1122,7 +1124,7 @@ function render() {
   const rollbackPanel=c.step>0
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
-  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+'<p class="meta">'+e(c.id)+' · '+e(c.client)+' · '+e(c.contact)+'</p>'+(c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+'<p>'+e(c.request)+'</p><p class="meta">CAFM '+e(c.inspection||'—')+' / '+e(c.reinstatement||'—')+'</p>'+
+  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+'<p class="meta">'+e(caseLabel(c))+' · '+e(c.client)+' · '+e(c.contact)+'</p>'+(c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+'<p>'+e(c.request)+'</p><p class="meta">CAFM '+e(c.inspection||'—')+' / '+e(c.reinstatement||'—')+'</p>'+
     '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol><h2>'+steps[c.step]+'</h2>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
@@ -1134,7 +1136,7 @@ function render() {
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
   bind('caseInformation',values=>{
-    const updates=Object.fromEntries(['client','site','building','contact','request','inspection','reinstatement'].map(key=>[key,String(values[key]||'').trim()]));
+    const updates=Object.fromEntries(['client','site','tenantName','building','contact','request','inspection','reinstatement'].map(key=>[key,String(values[key]||'').trim()]));
     if(!updates.client||!updates.site)throw Error('Client name and property / unit are required.');
     const ids=[updates.inspection,updates.reinstatement].filter(Boolean);
     if(cases.some(item=>item.id!==c.id&&[item.inspection,item.reinstatement].some(value=>ids.includes(String(value||'').trim())))){
