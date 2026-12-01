@@ -111,8 +111,8 @@ function downloadManualQuote(file){
 async function readManualQuote(file){
   if(!file?.size)return null;
   if(file.size>20*1024*1024)throw Error('The manual quotation must be smaller than 20 MB.');
-  const isPdf=file.type==='application/pdf'||/\\.pdf$/i.test(file.name);
-  const isXlsx=file.type==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'||/\\.xlsx$/i.test(file.name);
+  const isPdf=file.type==='application/pdf'||/\.pdf$/i.test(file.name);
+  const isXlsx=file.type==='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'||/\.xlsx$/i.test(file.name);
   if(!isPdf&&!isXlsx)throw Error('Choose a PDF or Excel .xlsx quotation file.');
   const mime=isPdf?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   const data=await new Promise((resolve,reject)=>{
@@ -233,7 +233,7 @@ function renderAssigned(message){
       target.textContent=base+' BOQ actual cost: '+money(boqActual)+'. BOQ client price: '+money(boqClient)+'. Total actual cost: '+money(actual)+'. '+(underBudget?'BOQ cost exceeds the target budget. ':shortMargin?'BOQ client price is too low to meet the target. ':'BOQ pricing is within target. Non-BOQ items are excluded from the BOQ target check.');
     };
     quote.addEventListener('input',event=>{
-      const match=event.target.name?.match(/^rate(\\d+)$/);
+      const match=event.target.name?.match(/^rate(\d+)$/);
       if(match){
         const i=Number(match[1]),line=record.items[i],nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
         const customer=quote.elements['customerRate'+i];
