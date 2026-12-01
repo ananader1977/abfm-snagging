@@ -47,7 +47,7 @@ function quotationForm(record,c){
     .replace('<div class="wide">','<div class="wide supplier-quote-lines">').replace('<table>','<table class="supplier-rate-table">');
   return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+
     lineTable+
-    '<label class="manual-quotation-upload">Manual quotation upload (PDF or Excel, optional)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'+
+    '<label class="manual-quotation-upload">Attach your quotation in Rahati’s format (PDF or Excel; reference copy)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><small class="manual-quotation-help">This file is saved for reference and can be downloaded alongside the actual-cost and client-price quotations.</small>'+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
     '<button id="supplierPreviewActual" type="button">Preview actual-cost quotation</button><button id="supplierPreviewClient" type="button">Preview client-price quotation</button><button type="submit">Submit quotation</button></form>';
 }
