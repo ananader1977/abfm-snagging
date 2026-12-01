@@ -215,7 +215,7 @@ async function importBoq(file) {
     const value=name=>String(row[header[name]]??'').trim();
     const ref=value('ABFM Ref.'), description=value('ABFM BOQ Description'), source=value('BOQ Source');
     if(!ref && !description)continue;
-    if (!ref || !description || !['Existing BOQ','New BOQ'].includes(source))throw Error('A BOQ row is missing its reference, description, or source.');
+    if (!ref || !description || !['Existing BOQ','New BOQ','Signed BOQ'].includes(source))throw Error('A BOQ row is missing its reference, description, or source.');
     const qualified=ref.startsWith(source+' - ')?ref:source+' - '+ref;
     if(seen.has(qualified))throw Error('Duplicate BOQ reference: '+qualified);
     seen.add(qualified);
