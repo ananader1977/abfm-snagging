@@ -54,8 +54,8 @@ function applySupplierAction(c,user,body,now=new Date()) {
     ]));
     const template=body.template==='standard'?'standard':'detailed';
     const quotationDetails=body.details?.[template];
-    const quoteDate=typeof quotationDetails?.date==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(quotationDetails.date)&&Number.isFinite(Date.parse(quotationDetails.date));
-    const validDays=value=>/^\\d{1,3}$/.test(String(value||''))&&Number(value)>=1&&Number(value)<=365;
+    const quoteDate=typeof quotationDetails?.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(quotationDetails.date)&&Number.isFinite(Date.parse(quotationDetails.date));
+    const validDays=value=>/^\d{1,3}$/.test(String(value||''))&&Number(value)>=1&&Number(value)<=365;
     if(user.supplier==='Rahati Bayti'&&quotationDetails&&(!quoteDate||!validDays(quotationDetails.validityDays)||!validDays(quotationDetails.deliveryDays)||!validDays(quotationDetails.completionDays))){
       throw new StorageError(400,'Enter the quotation date, offer validity, delivery period and completion period before submitting.');
     }
