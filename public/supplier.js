@@ -77,7 +77,7 @@ function viewSubmittedQuotation(c,quotation){
   c.rahatiQuotationDetails=quotation.details||{};
   const dialog=document.createElement('dialog');
   dialog.className='quotation-dialog';
-  dialog.innerHTML=rahatiQuotationDocument(c,quotation.reference,quotation.rates,template)+
+  dialog.innerHTML=rahatiQuotationDocument(c,quotation.reference,quotation.rates,template,quotation.customerRates||[])+
     '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> <button class="dismiss secondary" type="button">Close</button>';
   document.body.append(dialog);
   dialog.querySelector('.print').onclick=()=>window.print();
