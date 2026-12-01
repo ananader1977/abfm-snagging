@@ -36,7 +36,49 @@ function render(){
   const article=node('article');
   article.append(node('h1',record.site||'Snagging case'));
   article.append(node('p',record.id+' · '+(record.client||'')+' · '+(stages[record.step]||'Unknown stage'),'meta'));
-  article.append(node('p','Read-only quotation view.'));
+  article.append(node('p','Rahati quotations are view-only for Operations.'));
+  const editSection=node('section');
+  editSection.append(node('h2','Case information'));
+  editSection.append(node('p','Update the client and property details or task IDs. Quotation rates and vendor submissions remain read-only.'));
+  const editForm=document.createElement('form');
+  editForm.id='caseInformationForm';
+  const addField=(name,label,value,multiline=false,maxLength=500)=>{
+    const wrapper=node('label');
+    wrapper.append(document.createTextNode(label));
+    const control=document.createElement(multiline?'textarea':'input');
+    if(!multiline)control.type='text';
+    control.name=name;control.maxLength=maxLength;control.value=value||'';
+    if(name==='client'||name==='site')control.required=true;
+    wrapper.append(control);editForm.append(wrapper);
+  };
+  addField('client','Client name',record.client, false, 200);
+  addField('site','Property / unit',record.site, false, 300);
+  addField('building','Building name',record.building, false, 200);
+  addField('contact','Requester / contact',record.contact, false, 200);
+  addField('request','Request details',record.request, true, 5000);
+  addField('inspection','Inspection CAFM task ID',record.inspection, false, 100);
+  addField('reinstatement','Reinstatement CAFM task ID',record.reinstatement, false, 100);
+  const saveDetails=node('button','Save case information');
+  saveDetails.type='submit';
+  editForm.append(saveDetails);
+  editForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    saveDetails.disabled=true;
+    try{
+      const fields=Object.fromEntries(new FormData(editForm));
+      const response=await fetch('/api/operations-action',{method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'update-case-information',caseId:record.id,revision,fields})});
+      const body=await response.json().catch(()=>null);
+      if(!response.ok)throw Error(body?.error||'The server did not confirm the update.');
+      await load();
+      $('syncStatus').textContent=body.unchanged?'No case information changes to save.':'Case information saved to the live database.';
+    }catch(error){
+      $('syncStatus').textContent=error.message;
+      saveDetails.disabled=false;
+    }
+  });
+  editSection.append(editForm);
+  article.append(editSection);
   const quotations=rahatiQuotations(record);
   if(!quotations.length){
     article.append(node('p','The Rahati quotation will appear here after it is received.'));
