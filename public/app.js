@@ -514,7 +514,7 @@ const rahatiFieldSpecs=[
 function rahatiQuotationFields(c,reference,template) {
   return {
     date:quotationFields(c,false).date,recipient:'Al Bonian FM',address:c.site||'',phone:'',
-    subject:'Reinstatement works · '+[c.tenantName,c.site].filter(Boolean).join(' · '),requester:c.contact||'',location:c.site||'',
+    subject:'Reinstatement works · '+[c.tenantName,c.building||c.site].filter(Boolean).join(' - '),requester:c.contact||'',location:c.site||'',
     task:c.inspection||c.id,response:'Quoted BOQ items are listed below',instructions:c.rfq?.instructions||'',
     notes:'As agreed for this quotation.',payment:'As agreed.',remarks:'',
     ...c.rahatiQuotationDetails?.[template],reference
@@ -805,7 +805,7 @@ function quotationFields(c,tenant) {
   const part=type=>dateParts.find(item=>item.type===type).value;
   const days=c.days||duration(total(c));
   return {
-    client:c.client||'',property:c.building||c.site||'',contact:c.contact||'',location:c.site||'',
+    client:c.client||'',property:[c.tenantName,c.building||c.site].filter(Boolean).join(' - '),contact:c.contact||'',location:c.site||'',
     reference:(c.quotationReference||c.id)+(tenant?'-Tenant':''),date:part('year')+'-'+part('month')+'-'+part('day'),
     task:c.inspection||c.reinstatement||c.id,subject:'EOL Reinstatement Works – '+c.site,
     requirement:'End of lease reinstatement',additional:'',validity:'30 Days',delivery:'',
