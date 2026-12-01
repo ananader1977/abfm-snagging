@@ -16,7 +16,12 @@ function render(){
   const list=$('cases');
   list.replaceChildren();
   if(!state)return;
-  for(const record of state.cases){
+  const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
+  search.oninput=render;
+  const visible=state.cases.filter(record=>[record.id,record.tenantName,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
+  if(selected&&!visible.some(record=>record.id===selected))selected=null;
+  if(!visible.length)list.append(node('p',query?'No cases match this reference.':'No cases available.','meta'));
+  for(const record of visible){
     const quoteReady=rahatiQuotations(record).length>0;
     const button=node('button',(record.site||'Property')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
     button.type='button';
@@ -26,7 +31,7 @@ function render(){
     button.addEventListener('click',()=>{selected=record.id;render();});
     list.append(button);
   }
-  const record=state.cases.find(item=>item.id===selected);
+  const record=visible.find(item=>item.id===selected);
   const detail=$('detail');
   detail.replaceChildren();
   if(!record){
