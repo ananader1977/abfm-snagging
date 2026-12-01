@@ -326,11 +326,39 @@ async function stateApi(req,res,pathname,session){
   }
   if(mode==='operations-action'){
     if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information or request quotation resubmission.'});
-    if(!['update-case-information','reject-quotation'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
+    if(!['update-case-information','edit-snag','delete-snag','reject-quotation'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
     const {revision,state}=await storage.get();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Case not found.'});
+    if(payload.action==='edit-snag'||payload.action==='delete-snag'){
+      if(record.step!==1)return respondJson(res,409,{error:'Snag items can only be edited or deleted during Inspection Assigned.'});
+      const index=payload.index;
+      if(!Number.isInteger(index)||index<0||index>=record.snags.length)return respondJson(res,404,{error:'Snag item not found.'});
+      const snag=record.snags[index];
+      if(payload.action==='delete-snag'){
+        record.snags.splice(index,1);
+        record.history.unshift({event:'Operations deleted snag item '+String(snag.ref||index+1)+' during Inspection Assigned',time:new Date().toISOString()});
+      }else{
+        const fields=payload.fields&&typeof payload.fields==='object'&&!Array.isArray(payload.fields)?payload.fields:{};
+        const description=typeof fields.description==='string'?fields.description.trim():'';
+        const unit=typeof fields.unit==='string'?fields.unit.trim():'';
+        const notes=typeof fields.notes==='string'?fields.notes.trim():'';
+        const qty=fields.qty;
+        if(Object.keys(fields).some(key=>!['description','unit','notes','qty'].includes(key))||
+          !description||description.length>5000||!unit||unit.length>100||
+          typeof notes!=='string'||notes.length>5000||
+          !Number.isFinite(qty)||qty<=0||qty>1e8||Math.round(qty*100)/100!==qty){
+          return respondJson(res,400,{error:'Enter a valid scope, quantity, and unit.'});
+        }
+        const changed=['description','qty','unit','notes'].filter(key=>String(snag[key]??'')!==String({description,qty,unit,notes}[key]));
+        if(!changed.length)return respondJson(res,200,{saved:true,unchanged:true,revision});
+        Object.assign(snag,{description,qty,unit,notes});
+        record.history.unshift({event:'Operations edited snag item '+String(snag.ref||index+1)+' · '+changed.join(', '),time:new Date().toISOString()});
+      }
+      const saved=await storage.write(revision,state,identity.username,mode);
+      return respondJson(res,200,{saved:true,revision:saved.revision});
+    }
     if(payload.action==='update-case-information'){
       if(record.step===3||record.step===9)return respondJson(res,403,{error:'Operations cannot edit cases in RFQ Issued or In Progress.'});
       const limits={client:200,site:300,tenantName:200,building:200,contact:200,request:5000,inspection:100,reinstatement:100};
