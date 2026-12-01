@@ -18,7 +18,7 @@ function render(){
   if(!state)return;
   for(const record of state.cases){
     const quoteReady=rahatiQuotations(record).length>0;
-    const button=node('button',(record.site||'Property')+' · '+record.id+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
+    const button=node('button',(record.site||'Property')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
     button.type='button';
     button.style.width='100%';
     button.style.margin='8px 0';
@@ -35,11 +35,11 @@ function render(){
   }
   const article=node('article');
   article.append(node('h1',record.site||'Snagging case'));
-  article.append(node('p',record.id+' · '+(record.client||'')+' · '+(stages[record.step]||'Unknown stage'),'meta'));
+  article.append(node('p',record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(record.client||'')+' · '+(stages[record.step]||'Unknown stage'),'meta'));
   article.append(node('p','Rahati quotations are view-only for Operations.'));
   const editSection=node('section');
   editSection.append(node('h2','Case information'));
-  editSection.append(node('p','Update the client and property details or task IDs. Quotation rates and vendor submissions remain read-only.'));
+  editSection.append(node('p','Update the client, property, tenant and task details. Quotation rates and vendor submissions remain read-only.'));
   const editForm=document.createElement('form');
   editForm.id='caseInformationForm';
   const addField=(name,label,value,multiline=false,maxLength=500)=>{
@@ -53,6 +53,7 @@ function render(){
   };
   addField('client','Client name',record.client, false, 200);
   addField('site','Property / unit',record.site, false, 300);
+  addField('tenantName','Tenant name',record.tenantName, false, 200);
   addField('building','Building name',record.building, false, 200);
   addField('contact','Requester / contact',record.contact, false, 200);
   addField('request','Request details',record.request, true, 5000);
