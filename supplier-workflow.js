@@ -21,15 +21,19 @@ function applySupplierAction(c,user,body,now=new Date()) {
     }
     const suppliedCustomerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
     const customerRates=c.snags.map((line,index)=>{
-      const supplied=suppliedCustomerRates[index];
-      if(Number.isFinite(supplied))return supplied;
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      const actual=rates[index];
-      return !nonBoq&&Number.isFinite(actual)&&actual>0?Math.ceil(actual/.79*100)/100:supplied;
+      return nonBoq?suppliedCustomerRates[index]??null:null;
     });
-    if(suppliedCustomerRates.length!==c.snags.length||customerRates.some(rate=>!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate)){
-      throw new StorageError(400,'Enter a valid proposed customer price for every quotation line.');
+    if(suppliedCustomerRates.length!==c.snags.length||c.snags.some((line,index)=>{
+      const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'),rate=customerRates[index];
+      return nonBoq&&(!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate);
+    })){
+      throw new StorageError(400,'Enter a valid proposed client price for every Non-BOQ line.');
     }
+    const clientRates=c.snags.map((line,index)=>{
+      const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
+      return nonBoq?customerRates[index]:Math.ceil(rates[index]/.79*100)/100;
+    });
     let manualAttachment=null;
     if(body.manualAttachment!=null){
       const file=body.manualAttachment;
@@ -43,7 +47,7 @@ function applySupplierAction(c,user,body,now=new Date()) {
       manualAttachment={name:file.name.replace(/[^A-Za-z0-9._ -]/g,'_').trim().slice(0,180),mime:file.mime,data:file.data};
     }
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
-    const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(customerRates[index]*line.qty),0)/100;
+    const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(clientRates[index]*line.qty),0)/100;
     const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks'];
     const details=Object.fromEntries(['detailed','standard'].filter(format=>body.details?.[format]).map(format=>[
       format,Object.fromEntries(keys.filter(key=>typeof body.details[format][key]==='string').map(key=>[key,inputText(body.details[format][key],2000)]))
