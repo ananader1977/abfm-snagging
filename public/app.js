@@ -1079,7 +1079,7 @@ function render() {
   if(query&&c&&!visible.some(({c:item})=>item.id===c.id)){$('detail').innerHTML='<article><p>Select a case from the search results.</p></article>';return;}
   if(!c){
     $('detail').innerHTML='<article><h1>New snagging request</h1><p class="error" id="error" role="alert"></p>'+
-      form('intake',field('client','Client')+field('site','Property / unit')+optionalField('tenantName','Tenant name','text','maxlength="200"')+'<label>Building name<input name="building"></label>'+field('contact','Requester / contact')+field('request','Request details')+
+      form('intake',field('client','Client')+field('site','Property / unit')+'<label>Building name<input name="building"></label>'+optionalField('tenantName','Tenant name','text','maxlength="200"')+field('contact','Requester / contact')+field('request','Request details')+
       '<label>Inspection CAFM task ID<input name="inspection"></label><label>Reinstatement CAFM task ID<input name="reinstatement"></label>','Register request')+'</article>';
     bind('intake',values=>{
       const ids=[values.inspection,values.reinstatement].map(x=>x.trim()).filter(Boolean);
