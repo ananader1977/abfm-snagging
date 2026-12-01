@@ -268,3 +268,7 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .supplier-page main{grid-template-columns:minmax(210px,240px) minmax(0,1fr)}
 .supplier-page main>aside,.supplier-page #supplierDetail,.supplier-page #supplierDetail article{min-width:0}
 .supplier-rate-table td:nth-child(7) img{max-width:100%;height:auto}
+
+
+/* Rahati quotation reference prompt */
+.quotation-reference-input::placeholder{color:#b42318;opacity:1}
