@@ -125,15 +125,20 @@ function reinspectionForm(record,c){
 function renderAssigned(message){
   const list=$('supplierCases');
   const stageNames=['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
+  const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
+  search.oninput=()=>renderAssigned(message);
+  const visible=supplierState.records.filter(record=>[record.id,record.tenantName,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
+  if(openCase&&!visible.some(record=>record.id===openCase))openCase=null;
   list.replaceChildren();
-  for(const record of supplierState.records){
+  if(!visible.length)list.append(Object.assign(document.createElement('p'),{textContent:query?'No cases match this reference.':'No cases available.',className:'meta'}));
+  for(const record of visible){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
     button.textContent=record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+record.site+' · '+(stageNames[record.step]||'Case');
     button.onclick=()=>{openCase=record.id;renderAssigned('');};
     list.append(button);
   }
-  const record=supplierState.records.find(row=>row.id===openCase);
+  const record=visible.find(row=>row.id===openCase);
   const detail=$('supplierDetail');
   const banner='<p role="status">'+e(message)+'</p><p id="supplierError" class="error" role="alert"></p>';
   if(!record){detail.innerHTML='<article><h1>No supplier cases available</h1>'+banner+'</article>';return;}
