@@ -199,3 +199,6 @@
 .inspection-rfq-notes{margin-top:10px;border:1px solid #333;padding:8px;font-size:12px}.inspection-rfq-notes p{margin:4px 0}.rfq-table col:nth-child(1){width:6%}.rfq-table col:nth-child(2){width:29%}.rfq-table col:nth-child(3){width:40%}.rfq-table col:nth-child(4){width:10%}.rfq-table col:nth-child(5){width:15%}.rfq-table :is(th:nth-child(1),td:nth-child(1),th:nth-child(2),td:nth-child(2),th:nth-child(4),td:nth-child(4),th:nth-child(5),td:nth-child(5)){text-align:center}.supplier-discount-notice,.rahati-nonboq-note{border-left:4px solid #bd3a00;background:#fff4ed;padding:10px;color:#532000}.rahati-nonboq-note p{margin:5px 0}
 
 .confirmed-snag-editor{margin:14px 0}.confirmed-snag-item{border:1px solid #d7d9e0;border-radius:8px;padding:14px}.confirmed-snag-item h4{margin:0}.snag-edit-actions{display:flex;gap:8px;flex-wrap:wrap}.snag-edit-actions button{margin:0}
+
+.nonboq-badge{display:inline-block;background:#fff0e8;color:#9b3100;border:1px solid #bd3a00;border-radius:3px;padding:2px 6px;font-size:.82em;font-weight:700;letter-spacing:.02em}
+.preview-banner{margin:0 0 10px;padding:9px 12px;border:2px solid #bd3a00;background:#fff4ed;color:#532000}
