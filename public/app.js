@@ -504,7 +504,9 @@ function downloadExcelFile(data,filename) {
 
 
 const rahatiFieldSpecs=[
-  ['reference','Quotation reference',true],['date','Date',true,'date'],['recipient','To',true],
+  ['reference','Quotation reference',true],['date','Quotation date',true,'date'],
+  ['validityDays','Offer validity (days)',true,'number'],['deliveryDays','Delivery period from PO and permit (days)',true,'number'],
+  ['completionDays','Work completion period (days)',true,'number'],['recipient','To',true],
   ['address','Address'],['phone','Telephone'],['subject','Quotation For',true],
   ['requester','Requester Name'],['location','Location'],['task','Task ID'],
   ['response','Service Provider Response',false,'textarea'],['instructions','Site instructions',false,'textarea'],
@@ -513,10 +515,11 @@ const rahatiFieldSpecs=[
 ];
 function rahatiQuotationFields(c,reference,template) {
   return {
-    date:quotationFields(c,false).date,recipient:'Al Bonian FM',address:'Latifa Bint Hamdan Street - Al Quoz 3',phone:'',
+    date:quotationFields(c,false).date,validityDays:'',deliveryDays:'',completionDays:'',
+    recipient:'Al Bonian FM',address:'Latifa Bint Hamdan Street - Al Quoz 3',phone:'+971 55 931 1824',
     subject:[c.tenantName,c.building||c.site].filter(Boolean).join(' - '),requester:c.contact||'',location:c.site||'',
     task:c.inspection||c.id,response:'Quoted BOQ items are listed below',instructions:c.rfq?.instructions||'',
-    notes:'As agreed for this quotation.',payment:'As agreed.',remarks:'',
+    notes:'As agreed for this quotation.',payment:'25% Advance, 75% on Completion',remarks:'',
     ...c.rahatiQuotationDetails?.[template],reference
   };
 }
@@ -550,46 +553,78 @@ function rahatiExcelSummary(c,reference,rates,template) {
   ],classNames:new Set([2]),pictures:[]};
 }
 function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],clientView=false,actualView=false) {
-  const detailed=template==='detailed';
   const details=rahatiQuotationFields(c,reference,template);
-  const date=details.date.split('-').reverse().join('/');
-  const logo=globalThis.brand?.rahati || 'rahati.png';
+  const date=details.date?String(details.date).split('-').reverse().join('/'):'';
+  const logo=globalThis.brand?.rahati||'rahati.png';
+  const abfmLogo=globalThis.brand?.abfm||'abfm.jpg';
   const {subtotalCents,vatCents,totalCents}=rahatiQuoteTotals(c,rates);
   const meta=(label,value,arabic)=>'<div><strong>'+label+'</strong><span>'+e(value||'–')+'</span><b lang="ar" dir="rtl">'+arabic+'</b></div>';
-  const headings=clientView
-    ?(detailed?['SN','Item description','Photos','Qty','Unit','Unit rate','Amount']:['#','Description','Unit','Qty','Unit rate','Total'])
-    :actualView
-      ?(detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost'])
-      :(detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost','Proposed customer price / Unit','Proposed customer amount']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost','Proposed customer price']);
+  const validity=e(details.validityDays||'________');
+  const delivery=e(details.deliveryDays||'________');
+  const completion=e(details.completionDays||'________');
+  const deadline=e(c.rfq?.deadline||'as stated in the RFQ');
+  const lineHeadings=clientView||actualView
+    ?['SN','ITEM DESCRIPTION','Photos','Qntty','UNIT','Unit Rate','Amount']
+    :['SN','ITEM DESCRIPTION','Photos','Qntty','UNIT','Actual Cost / Unit','Actual Cost','Client Unit Rate','Client Amount'];
   const items=c.snags.map((line,i)=>{
-    const description=(isNonBoq(line)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong><br>':'')+'<strong>'+e(line.ref)+'</strong><br>'+e(line.description);
-    const rate=money(rates[i]), total=money(amount(rates[i],line.qty));
-    const proposed=Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
-    const proposedTotal=Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
-    if(clientView)return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total]
-      :[i+1,description,e(line.unit),e(line.qty),rate,total];
-    if(actualView)return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total]
-      :[i+1,description,e(line.unit),e(line.qty),rate,total];
-    return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total,proposed,proposedTotal]
-      :[i+1,description,e(line.unit),e(line.qty),rate,total,proposed];
+    const description=(isNonBoq(line)?'<strong class="nonboq-badge">NON BOQ Item # '+e(line.ref)+'</strong><br>':'')+e(line.description);
+    const rate=money(rates[i]),lineTotal=money(amount(rates[i],line.qty));
+    const customerRate=Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
+    const customerTotal=Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
+    if(clientView||actualView)return [i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal];
+    return [i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal,customerRate,customerTotal];
   });
-  const technical=detailed?'<h3>General Information</h3>'+
-    rows(['Requester Name','Location','Task ID'],[[e(details.requester||'–'),e(details.location||'–'),e(details.task||'–')]])+
-    '<h3>Technical Qualification Sheet</h3>'+
-    rows(['SN','Description','Service Provider Response'],[[1,'Scope of work as per RFQ',e(details.response||'–')],[2,'Site instructions',e(details.instructions||'–')]]):'';
-  return '<section class="rahati-sheet '+(detailed?'rahati-detailed':'rahati-standard')+'">'+
-    '<div class="rahati-heading"><img src="'+e(logo)+'" alt="Rahati Bayti Technical Services"><div><h2 id="rahati-quote-title">QUOTATION</h2><div lang="ar" dir="rtl">عرض أسعار</div></div><div class="rahati-company-details"><strong>Rahati Bayti - LLC</strong><span>TRN: 104661333500003</span><span>+971 52 521 9905</span><span>+971 50 911 5350</span></div></div>'+
-    '<div class="rahati-identifiers"><strong>No. '+e(details.reference)+'</strong><strong>Date: '+e(date)+'</strong></div>'+
-    '<div class="rahati-meta">'+meta('To:',details.recipient,'حضرة')+meta('Address:',details.address,'العنوان')+meta('Tel.:',details.phone,'هاتف')+
-    meta('Quotation For:',details.subject,'عرض لزوم')+'</div>'+
-    (detailed?'<div class="rahati-rfq"><img src="'+e(globalThis.brand?.abfm||'abfm.jpg')+'" alt="Al Bonian FM"><div><strong>Request For Quotation (RFQ)</strong><br>Procurement and Logistics Department</div></div>':'')+
-    technical+'<div class="rahati-items">'+rows(headings,items)+'</div>'+
+  const generalInfo=rows(['Requester Name','Quotation Request Date','Project Details','Warranty Obligation'],
+    [[e(details.requester||'–'),e(date),e(c.building||c.site||'–'),'N/A']])
+    +rows(['Tenant Name & Location','Site visit mandatory (Yes/No)','Material / Service / Manpower','Task ID'],
+    [[e([c.tenantName,c.building||c.site].filter(Boolean).join(' - ')||'–'),'YES','Material ✓  Service ✓  Manpower ✓',e(details.task||'–')]]);
+  const scopeSummary=e(c.request||c.reinstatement||c.subject||c.site||'Rectification works as per RFQ');
+  const technicalRows=[
+    [1,'Scope of work as per RFQ (Comply/Not Comply)',e(details.scopeResponse||'Comply')],
+    [2,'Delivery Period (No. Of days) ABFM deadline for this work is '+deadline,'<span class="rahati-response-highlight">Comply: Delivery Period needed is '+delivery+' days FROM RECEIPT OF P.O. &amp; Permit</span>'],
+    [3,'Cleaning of Office and warehouse as per RFQ (Comply/Not Comply)',e(details.cleaningResponse||'Comply')],
+    [4,'Any Snag Raised by Al Bonian &amp; Client to be completed on time (Comply/Not Comply)',e(details.rectificationResponse||'Comply')],
+    [5,'Upon completion of the work, the contractor shall submit the before photographs (as attached in the RFQ) along with the corresponding after photographs in the prescribed Excel sheet format. The completed photo report must be submitted on the same day as the project completion deadline (Comply/Not Comply)','<span class="rahati-response-highlight">NOT Comply: Completion photos will be submitted AFTER Completion Not on the same date, and will need a few days for submission.</span>'],
+    [6,'Water and power supply required for the execution of the work shall be arranged by the service provider at the site. (Comply/Not Comply)',e(details.utilitiesResponse||'Comply')]
+  ];
+  const technical=rows(['SN','DESCRIPTION','Service Provider Response'],technicalRows)
+    .replace('<div class="wide">','<div class="wide rahati-technical-table">')
+    .replace('<table>','<table class="rahati-technical-grid">');
+  const itemTable=rows(lineHeadings,items).replace('<div class="wide">','<div class="wide rahati-items">');
+  const notes=[
+    '1- Full access to Premises, Permits, Permissions must be Provided By Client.',
+    '2- Power and utilities to be provided by Client.',
+    '3- Suitable and sufficient work space to be provided by client.',
+    '4- Gate Pass Shall be Arranged by CLIENT NOT CONTRACTOR.',
+    '5- No Authorities documentation, approvals & or fees and/or Submittals are included.',
+    '6- Upon inspection by Al Bonian & client, if any snag is raised, the contractor must rectify it within agreed working days.',
+    '7- Water and Power to be arranged by Client On site.',
+    '8- Execution & Delivery of Any Listed Item above is Subject to Suppliers & Local Market Availability.'
+  ].join('\n');
+  return '<section class="rahati-sheet rahati-detailed '+(clientView?'rahati-client-price':actualView?'rahati-actual-cost':'rahati-comparison')+'">'+
+    '<div class="rahati-heading"><img src="'+e(logo)+'" alt="Rahati Bayti Technical Services"><div><h2 id="rahati-quote-title">QUOTATION</h2><div lang="ar" dir="rtl">عرض أسعار</div></div><div class="rahati-company-details"><strong>Rahati Bayti - LLC</strong><span lang="ar" dir="rtl">راحتـــي بيتــــي ش.ذ.م.م</span><span>TRN: 104661333500003</span><span>www.bayti-rahati.com</span><span>br-d@bayti-rahati.com</span><span>+971 52 521 9905</span><span>+971 50 911 5350</span></div></div>'+
+    '<div class="rahati-quote-top"><div><strong>No. '+e(details.reference)+'</strong><br><strong>To.:</strong> '+e(details.recipient)+'</div><div><strong>Date:</strong> '+e(date)+'<br><strong>Address:</strong> '+e(details.address)+'<br><strong>Tel.:</strong> '+e(details.phone)+'</div></div>'+
+    '<div class="rahati-meta">'+meta('Quotation For:',details.subject,'عرض لزوم')+'</div>'+
+    '<div class="rahati-rfq"><img src="'+e(abfmLogo)+'" alt="Al Bonian FM"><div><strong>Request For Quotation (RFQ)</strong><br>Procurement and Logistics Department</div></div>'+
+    '<h3 class="rahati-general-heading">General Information</h3>'+generalInfo+
+    '<p class="rahati-scope-summary"><strong>Project Scope Summary:</strong> '+scopeSummary+'</p>'+
+    '<h3 class="rahati-tech-heading">Technical Qualification Sheet</h3>'+technical+
+    '<div class="rahati-items">'+itemTable+'</div>'+
+    '<div class="rahati-offer-terms"><p>This Offer is Valid for <strong>'+validity+'</strong> days FROM RECEIPT OF P.O. &amp; Permit</p>'+
+    '<p>Delivery period: <strong>'+delivery+'</strong> Days FROM RECEIPT OF P.O. &amp; Permit</p>'+
+    '<p>Completion: <strong>'+completion+'</strong> Days from Permit and Advance Payment</p>'+
+    '<p class="rahati-advance-note">NO WORKS SHALL COMMENCE PRIOR TO RECEIPT OF ADVANCE PAYMENT</p></div>'+
     '<table class="rahati-totals"><tbody>'+
     [['Total Excluding VAT',subtotalCents],['5% VAT',vatCents],['Total Including VAT',totalCents]].map(([label,value])=>'<tr><th scope="row">'+label+'</th><td>'+money(value/100)+'</td></tr>').join('')+
-    '</tbody></table><div class="rahati-terms"><div><strong>General Notes &amp; Special Conditions</strong><p>'+e(details.notes)+'</p></div>'+
-    '<div><strong>Terms of Payment</strong><p>'+e(details.payment)+'</p></div><div><strong>Authorized Stamp</strong></div>'+
-    (c.snags.some(isNonBoq)?'<div class="rahati-nonboq-note"><strong>Non-BOQ custom scope</strong><p>'+(clientView?'These items are outside the approved BOQ and are priced separately.':'These items are outside the approved BOQ. Actual cost and proposed customer price are shown separately. Enter actual cost net of any agreed discount.')+'</p></div>':'')+'</div>'+
-    '<div class="rahati-remarks"><strong>Remarks:</strong><div>'+e(details.remarks)+'</div></div>'+
+    '</tbody></table>'+
+    '<h3 class="rahati-vendor-heading">Preferred Vendor Details (preferred by client/technically recommended by Operations)</h3>'+
+    '<div class="rahati-vendor-details"><strong>Vendor Name:</strong> Rahati Bayti Technical Services LLC <strong>Contact Number:</strong> 050 911 5350</div>'+
+    '<h3 class="rahati-notes-heading">Important General Notes, Terms &amp; Special Conditions:</h3>'+
+    '<div class="rahati-general-notes">'+e(details.notes&&details.notes!=='As agreed for this quotation.'?details.notes:notes)+'</div>'+
+    '<div class="rahati-payment-grid"><section><strong>Terms Of Payment:</strong><p>'+e(details.payment||'25% Advance, 75% on Completion')+'</p></section>'+
+    '<section><strong>Payment Transfer Details:</strong><p><strong>Bank Name:</strong> Al Mashreq Bank<br><strong>Beneficiary:</strong> RAHATI BAYTI TECHNICAL SERVICES L.L.C<br><strong>Acc. Number:</strong> 019 101 334 068<br><strong>IBAN:</strong> AE 26033 0000 0191 0133 4068<br><strong>Swift Code:</strong> BOMLAEAD</p></section>'+
+    '<section><strong>Authorized Stamp</strong></section></div>'+
+    '<div class="rahati-remarks"><strong>Remarks:</strong><div>'+e(details.remarks||'')+'</div></div>'+
     '<div class="quote-signatures"><div><strong>Al Bonian FM</strong><span class="quote-sign-line"></span><span>Authorized Signatory · Date: __________</span></div>'+
     '<div><strong>Authorized Signatory</strong><span class="quote-sign-line"></span><span>Signature · Date: __________</span></div></div></section>';
 }
