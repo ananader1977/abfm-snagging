@@ -332,3 +332,7 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
   .ops-snag-edit-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .ops-snag-edit-form label:first-child,.ops-snag-edit-form label:nth-last-child(2){grid-column:1/-1}
 }
+
+/* Matching controls in the Inspection Assigned snag rows */
+.assigned-snag-actions{display:grid;grid-template-columns:84px;gap:6px;min-width:84px}
+.assigned-snag-actions button,.ops-snag-actions button{box-sizing:border-box;width:84px;min-width:84px;height:40px;min-height:40px;padding:8px 10px;margin:0;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
