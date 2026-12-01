@@ -357,7 +357,7 @@ function quoteWorkbookData(sheet) {
   const rahati=sheet.classList.contains('rahati-sheet');
   const append=(values,format)=>{lines.push(values);if(format)classNames.add(lines.length);return lines.length-1;};
   for(const node of sheet.querySelectorAll('.quote-meta dt,.quote-subject dt,.quote-terms dt'))append([node.textContent.trim(),node.nextElementSibling.textContent.trim()]);
-  for(const node of sheet.querySelectorAll('.rahati-identifiers strong'))append([node.textContent.trim()]);
+  for(const node of sheet.querySelectorAll('.rahati-identifiers strong,.rahati-quote-top'))append([node.innerText.trim()]);
   for(const node of sheet.querySelectorAll('.rahati-meta > div'))append(Array.from(node.children,child=>child.textContent.trim()));
   const numericColumns=/^(?:#|sn|qty|unit\s*rate|unit\s*price|subtotal|total|amount)$/i;
   for(const table of sheet.querySelectorAll('table')){
@@ -381,11 +381,14 @@ function quoteWorkbookData(sheet) {
       rowPictures.forEach(picture=>pictures.push({...picture,row:targetRow}));
     }
   }
-  for(const node of sheet.querySelectorAll('.quote-remarks,.rahati-terms > div,.rahati-remarks'))append([node.innerText.trim()]);
+  for(const node of sheet.querySelectorAll('.quote-remarks,.rahati-terms > div,.rahati-offer-terms,.rahati-scope-summary,.rahati-rfq,.rahati-vendor-details,.rahati-general-notes,.rahati-payment-grid section,.rahati-remarks'))append([node.innerText.trim()]);
   for(const block of sheet.querySelectorAll('.quote-signatures > div'))append([block.innerText.trim()]);
   if(rahati){
     const logo=sheet.querySelector('.rahati-heading img')?.getAttribute('src');
     if(/^data:image\/(?:jpeg|png);base64,/.test(logo||''))pictures.push({row:0,column:0,source:logo});
+    const abfm=sheet.querySelector('.rahati-rfq img')?.getAttribute('src');
+    const rfqRow=lines.findIndex(values=>String(values[0]||'').includes('Request For Quotation'));
+    if(rfqRow>=0&&/^data:image\/(?:jpeg|png);base64,/.test(abfm||''))pictures.push({row:rfqRow,column:0,source:abfm});
     lines.unshift([]);
     const shifted=new Set([...classNames].map(row=>row+1));
     classNames.clear();shifted.forEach(row=>classNames.add(row));
