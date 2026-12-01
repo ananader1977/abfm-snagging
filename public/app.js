@@ -513,7 +513,7 @@ const rahatiFieldSpecs=[
 function rahatiQuotationFields(c,reference,template) {
   return {
     date:quotationFields(c,false).date,recipient:'Al Bonian FM',address:c.site||'',phone:'',
-    subject:'Reinstatement works · '+c.site,requester:c.contact||'',location:c.site||'',
+    subject:'Reinstatement works · '+[c.tenantName,c.site].filter(Boolean).join(' · '),requester:c.contact||'',location:c.site||'',
     task:c.inspection||c.id,response:'Quoted BOQ items are listed below',instructions:c.rfq?.instructions||'',
     notes:'As agreed for this quotation.',payment:'As agreed.',remarks:'',
     ...c.rahatiQuotationDetails?.[template],reference
@@ -544,8 +544,8 @@ function rahatiExcelSummary(c,reference,rates,template) {
   const {subtotalCents,vatCents,totalCents}=rahatiQuoteTotals(c,rates);
   return {lines:[
     ['Rahati Bayti quotation summary'],
-    ['Rahati quotation reference','ABFM case ID','To','Site / address','Date','Subtotal excluding VAT (AED)','VAT (AED)','Total including VAT (AED)'],
-    [fields.reference,c.id,fields.recipient,fields.address,fields.date,subtotalCents/100,vatCents/100,totalCents/100]
+    ['Rahati quotation reference','ABFM case ID','Tenant name','To','Site / address','Date','Subtotal excluding VAT (AED)','VAT (AED)','Total including VAT (AED)'],
+    [fields.reference,c.id,c.tenantName||'',fields.recipient,fields.address,fields.date,subtotalCents/100,vatCents/100,totalCents/100]
   ],classNames:new Set([2]),pictures:[]};
 }
 function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],clientView=false) {
@@ -679,7 +679,7 @@ const hasRahatiClientPreview=c=>{
   return Boolean(bid&&c.snags.every((snag,index)=>!isNonBoq(snag)||Number.isFinite(customerPrice(bid,index))));
 };
 function inspectionFields(c) {
-  const fields={building:c.building||c.site,location:c.site,date:c.date||'',task:c.inspection||c.id,engineer:c.engineer||'',lessee:'',ackDate:'',remarks:''};
+  const fields={building:c.building||c.site,location:c.site,tenant:c.tenantName||'',date:c.date||'',task:c.inspection||c.id,engineer:c.engineer||'',lessee:'',ackDate:'',remarks:''};
   inspectionItems(c).forEach((snag,i)=>{
     fields['location'+i]=snag.location||'';
     fields['notes'+i]=snag.notes||'';
@@ -753,7 +753,7 @@ function inspectionReport(c,rfq=false) {
       '</div>':'';
     return '<section class="inspection-sheet"><div class="inspection-heading"><img src="'+e(logo)+'" alt="Al Bonian FM">'+
       '<h2 id="inspection-title-'+index+'">'+(rfq?'Request for Quotation (RFQ)':'End of Lease Inspection Report')+'</h2></div>'+
-      '<div class="inspection-meta"><div><strong>Building Name:</strong> '+e(details.building)+'</div><div><strong>Location:</strong> '+e(details.location)+'</div>'+
+      '<div class="inspection-meta"><div><strong>Building Name:</strong> '+e(details.building)+'</div><div><strong>Tenant Name:</strong> '+e(details.tenant||'–')+'</div><div><strong>Location:</strong> '+e(details.location)+'</div>'+
       '<div><strong>Survey Date:</strong> '+e(date)+'</div><div><strong>Task ID:</strong> '+e(details.task||c.inspection||c.id)+'</div><div><strong>Inspector:</strong> '+e(details.engineer)+'</div>'+
       '<div class="inspection-count">Composed of '+pages.length+(pages.length===1?' Page':' Pages')+'</div></div>'+
       '<table class="inspection-table '+(rfq?'rfq-table':'')+'"><colgroup><col><col><col><col><col></colgroup>'+
