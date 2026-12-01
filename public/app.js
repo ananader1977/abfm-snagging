@@ -549,7 +549,7 @@ function rahatiExcelSummary(c,reference,rates,template) {
     [fields.reference,c.id,c.tenantName||'',fields.recipient,fields.address,fields.date,subtotalCents/100,vatCents/100,totalCents/100]
   ],classNames:new Set([2]),pictures:[]};
 }
-function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],clientView=false) {
+function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],clientView=false,actualView=false) {
   const detailed=template==='detailed';
   const details=rahatiQuotationFields(c,reference,template);
   const date=details.date.split('-').reverse().join('/');
@@ -558,13 +558,17 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
   const meta=(label,value,arabic)=>'<div><strong>'+label+'</strong><span>'+e(value||'–')+'</span><b lang="ar" dir="rtl">'+arabic+'</b></div>';
   const headings=clientView
     ?(detailed?['SN','Item description','Photos','Qty','Unit','Unit rate','Amount']:['#','Description','Unit','Qty','Unit rate','Total'])
-    :(detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost','Proposed customer price / Unit','Proposed customer amount']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost','Proposed customer price']);
+    :actualView
+      ?(detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost'])
+      :(detailed?['SN','Item description','Photos','Qty','Unit','Actual cost / Unit','Actual cost','Proposed customer price / Unit','Proposed customer amount']:['#','Description','Unit','Qty','Actual cost / Unit','Actual cost','Proposed customer price']);
   const items=c.snags.map((line,i)=>{
     const description=(isNonBoq(line)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong><br>':'')+'<strong>'+e(line.ref)+'</strong><br>'+e(line.description);
     const rate=money(rates[i]), total=money(amount(rates[i],line.qty));
-    const proposed=isNonBoq(line)&&Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
-    const proposedTotal=isNonBoq(line)&&Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
+    const proposed=Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
+    const proposedTotal=Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
     if(clientView)return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total]
+      :[i+1,description,e(line.unit),e(line.qty),rate,total];
+    if(actualView)return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total]
       :[i+1,description,e(line.unit),e(line.qty),rate,total];
     return detailed?[i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,total,proposed,proposedTotal]
       :[i+1,description,e(line.unit),e(line.qty),rate,total,proposed];
@@ -589,25 +593,49 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     '<div class="quote-signatures"><div><strong>Al Bonian FM</strong><span class="quote-sign-line"></span><span>Authorized Signatory · Date: __________</span></div>'+
     '<div><strong>Authorized Signatory</strong><span class="quote-sign-line"></span><span>Signature · Date: __________</span></div></div></section>';
 }
-function showRecordedRahatiQuotation(c,bid) {
+function showRecordedRahatiQuotation(c,bid,view='actual') {
   if(!bid||bid.supplier!=='Rahati Bayti')return;
   const template=bid.template==='standard'?'standard':'detailed';
   const quoteCase={...c,rahatiQuotationDetails:{...c.rahatiQuotationDetails,...(bid.details||{})}};
   const rates=Array.isArray(bid.rates)?bid.rates:[];
   const customerRates=Array.isArray(bid.customerRates)?bid.customerRates:[];
   if(rates.length!==c.snags.length)return;
+  const finalCustomerRates=c.snags.map((snag,index)=>{
+    if(Number.isFinite(customerRates[index]))return customerRates[index];
+    return !isNonBoq(snag)&&Number.isFinite(rates[index])&&rates[index]>0?Math.ceil(rates[index]/.79*100)/100:null;
+  });
   const dialog=document.createElement('dialog');
   dialog.className='rahati-quotation-dialog';
-  dialog.setAttribute('aria-labelledby','rahati-quote-title');
-  dialog.innerHTML=rahatiQuotationDocument(quoteCase,bid.reference,rates,template,customerRates)+
-    '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> <button class="summary secondary" type="button">Download Excel summary</button> <button class="dismiss secondary" type="button">Close</button>';
+  const render=()=>{
+    const client=view==='client';
+    dialog.innerHTML=(client
+      ?rahatiQuotationDocument(quoteCase,bid.reference,finalCustomerRates,template,[],true)
+      :rahatiQuotationDocument(quoteCase,bid.reference,rates,template,finalCustomerRates,false,true))+
+      '<p><strong>'+(client?'Client-price quotation':'Actual-cost quotation')+'</strong></p>'+
+      '<button class="actual secondary" type="button">Actual-cost quotation</button> <button class="client secondary" type="button">Client-price quotation</button> '+
+      '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> '+
+      '<button class="summary secondary" type="button">Download Excel summary</button> '+
+      (bid.manualAttachment?.data?'<button class="manual secondary" type="button">Download manual quotation</button> ':'')+
+      '<button class="dismiss secondary" type="button">Close</button>';
+    dialog.querySelector('.actual').onclick=()=>{view='actual';render();};
+    dialog.querySelector('.client').onclick=()=>{view='client';render();};
+    dialog.querySelector('.print').onclick=()=>window.print();
+    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,bid.reference+'-Rahati-'+(client?'Client':'Actual')+'-'+template);
+    dialog.querySelector('.summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(quoteCase,bid.reference,client?finalCustomerRates:rates,template),bid.reference+'-Rahati-'+(client?'Client':'Actual')+'-Summary');
+    const manual=dialog.querySelector('.manual');
+    if(manual)manual.onclick=()=>downloadRahatiManualAttachment(bid.manualAttachment);
+    dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+  };
+  render();
   document.body.append(dialog);
-  dialog.querySelector('.print').onclick=()=>window.print();
-  dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,bid.reference+'-Rahati-'+template);
-  dialog.querySelector('.summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(quoteCase,bid.reference,rates,template),bid.reference+'-Rahati-Summary');
-  dialog.querySelector('.dismiss').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.showModal();
+}
+function downloadRahatiManualAttachment(file){
+  if(!file?.data?.startsWith('data:'))return;
+  const link=document.createElement('a');
+  link.href=file.data;link.download=String(file.name||'Rahati-quotation').replace(/[\\/]/g,'');
+  document.body.append(link);link.click();link.remove();
 }
 function showRahatiQuotation(c,bidForm) {
   const formData=new FormData(bidForm);
@@ -615,9 +643,9 @@ function showRahatiQuotation(c,bidForm) {
   let reference=String(formData.get('reference')||'').trim();
   const template=formData.get('rahatiTemplate')==='standard'?'standard':'detailed';
   const rates=c.snags.map((_,i)=>readRate(formData.get('rate'+i)));
-  const customerRates=c.snags.map((snag,i)=>isNonBoq(snag)?readRate(formData.get('customerRate'+i)):null);
-  if(!reference || rates.some(rate=>rate===null)||c.snags.some((snag,i)=>isNonBoq(snag)&&customerRates[i]===null)){
-    $('error').textContent='Enter a quotation reference, each actual cost, and a proposed customer price for each Non-BOQ item.';
+  const customerRates=c.snags.map((_,i)=>readRate(formData.get('customerRate'+i)));
+  if(!reference || rates.some(rate=>rate===null)||customerRates.some(rate=>rate===null)){
+    $('error').textContent='Enter a quotation reference, actual cost and client price for every line.';
     return;
   }
   const dialog=document.createElement('dialog');
