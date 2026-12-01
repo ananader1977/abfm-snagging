@@ -149,7 +149,8 @@ function renderAssigned(message){
   detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+banner+
     (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
     (record.quotations?.length?quotationCards:'')+signedWcr+
-    rows(['BOQ Ref.','Scope','Unit','Qty','Before photo'],record.items.map(line=>[
+    rows(['Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map(line=>[
+      (line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
       e(line.ref),e(line.description),e(line.unit),line.qty,photo(line.before,'Before')
     ]))+(record.stage==='quotation'?quotationForm(record,c):record.stage==='reinspection'?reinspectionForm(record,c):
       record.stage==='quotation-submitted'?'<p>Your quotation has been received by ABFM. It remains available above.</p>':
