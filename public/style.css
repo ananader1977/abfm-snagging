@@ -306,3 +306,5 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .supplier-quotation-terms label{display:grid;gap:4px}
 @media(max-width:600px){.supplier-quotation-terms{grid-template-columns:1fr}.rahati-heading{grid-template-columns:1fr 1fr}.rahati-heading>.rahati-company-details{grid-column:1/-1;align-items:flex-start;text-align:left}.rahati-payment-grid{grid-template-columns:1fr}}
 @media print{.rahati-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact}.rahati-payment-grid,.rahati-technical-grid tr{break-inside:avoid}}
+
+.supplier-quotation-terms input{background:#eff9e8;border-color:#92d050}
