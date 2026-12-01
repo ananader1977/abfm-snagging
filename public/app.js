@@ -643,7 +643,7 @@ function showRahatiQuotation(c,bidForm) {
   let reference=String(formData.get('reference')||'').trim();
   const template=formData.get('rahatiTemplate')==='standard'?'standard':'detailed';
   const rates=c.snags.map((_,i)=>readRate(formData.get('rate'+i)));
-  const customerRates=c.snags.map((_,i)=>readRate(formData.get('customerRate'+i)));
+  const customerRates=c.snags.map((snag,i)=>isNonBoq(snag)?readRate(formData.get('customerRate'+i)):(rates[i]>0?Math.ceil(rates[i]/.79*100)/100:null));
   if(!reference || rates.some(rate=>rate===null)||customerRates.some(rate=>rate===null)){
     $('error').textContent='Enter a quotation reference, actual cost and client price for every line.';
     return;
