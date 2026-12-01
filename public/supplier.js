@@ -39,7 +39,6 @@ function quotationForm(record,c){
   const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ client prices are included in the overall target. The agreed 20% net rate instruction applies.</p>':'';
   const lines=record.items.map((line,i)=>{
     const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-    const suggested=Number.isFinite(line.vendorBudget)&&line.vendorBudget>0?Math.ceil(line.vendorBudget/.79*100)/100:'';
     const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
       (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED)</span><input name="customerRate'+i+'" type="number" min=".01" max="100000000" step=".01" required></label>':'');
     return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
