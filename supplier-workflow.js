@@ -46,6 +46,7 @@ function applySupplierAction(c,user,body,now=new Date()) {
       if(!bytes.length||bytes.length>20*1024*1024)throw new StorageError(413,'The manual quotation attachment must be smaller than 20 MB.');
       manualAttachment={name:file.name.replace(/[^A-Za-z0-9._ -]/g,'_').trim().slice(0,180),mime:file.mime,data:file.data};
     }
+    if(user.supplier==='Rahati Bayti'&&!manualAttachment)throw new StorageError(400,'Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(clientRates[index]*line.qty),0)/100;
     const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks','validityDays','deliveryDays','completionDays','scopeResponse','cleaningResponse','rectificationResponse','utilitiesResponse'];
