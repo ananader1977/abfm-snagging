@@ -45,7 +45,7 @@ function quotationForm(record,c){
   });
   const lineTable=rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines)
     .replace('<div class="wide">','<div class="wide supplier-quote-lines">').replace('<table>','<table class="supplier-rate-table">');
-  return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+field('reference','Quotation reference')+
+  return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+
     lineTable+
     '<label class="manual-quotation-upload">Manual quotation upload (PDF or Excel, optional)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>'+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
