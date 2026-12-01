@@ -308,3 +308,27 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 @media print{.rahati-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact}.rahati-payment-grid,.rahati-technical-grid tr{break-inside:avoid}}
 
 .supplier-quotation-terms input{background:#eff9e8;border-color:#92d050}
+
+/* Compact Inspection Assigned snag actions */
+.ops-inspection-snags{margin:20px 0}
+.ops-snag-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:start;padding:14px;margin:10px 0;border:1px solid #d7d9e0;border-radius:8px;background:#fff}
+.ops-snag-content{min-width:0}
+.ops-snag-scope{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.ops-snag-photo{display:block;max-width:min(180px,100%);max-height:140px;object-fit:contain;border:1px solid #d7d9e0;border-radius:4px}
+.ops-snag-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ops-snag-edit-form{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,2fr) minmax(100px,.6fr) minmax(100px,.7fr);gap:10px;margin-top:8px;padding-top:12px;border-top:1px solid #d7d9e0}
+.ops-snag-edit-form[hidden]{display:none}
+.ops-snag-edit-form label{min-width:0}
+.ops-snag-edit-form label:first-child,.ops-snag-edit-form label:nth-last-child(2){grid-column:1/-1}
+.ops-snag-edit-form textarea{min-height:72px}
+.snag-edit-dialog{width:min(620px,calc(100% - 28px));max-height:90vh;overflow:auto;border:1px solid #d7d9e0;border-radius:10px;padding:20px}
+.snag-edit-dialog form{display:grid;gap:12px}
+.snag-edit-dialog h2{margin:0}
+.snag-edit-inline-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.snag-edit-inline-fields label{min-width:0}
+@media(max-width:640px){
+  .ops-snag-row{grid-template-columns:minmax(0,1fr)}
+  .ops-snag-actions{grid-row:2}
+  .ops-snag-edit-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .ops-snag-edit-form label:first-child,.ops-snag-edit-form label:nth-last-child(2){grid-column:1/-1}
+}
