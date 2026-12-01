@@ -1122,6 +1122,18 @@ function caseInformationEditor(c){
       optionalField('reinstatement','Reinstatement CAFM task ID','text','maxlength="100" value="'+e(c.reinstatement||'')+'"'),
       'Save case information')+'</details>';
 }
+function adminRfqIssuedView(c){
+  const lines=c.snags.map((snag,index)=>[
+    index+1,
+    isNonBoq(snag)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
+    e(snag.ref||'—'),e(snag.description||''),e(snag.unit||'—'),e(snag.qty??'—'),photo(snag.before,'Before')
+  ]);
+  return '<section class="admin-rfq-issued"><h3>RFQ issued to Rahati Bayti</h3>'+
+    (c.tenantName?'<p><strong>Tenant name:</strong> '+e(c.tenantName)+'</p>':'')+
+    '<p class="meta">Review the same confirmed scope, quantities and photos issued to Rahati.</p>'+
+    button('rfqDocument','RFQ document · Print / Save PDF')+
+    rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],lines)+'</section>';
+}
 function render() {
   const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
   search.oninput=render;
@@ -1192,6 +1204,7 @@ function render() {
   if(c.step===10)panel=form('verify',field('inspector','Reinspecting ABFM Engineer','text','value="'+e(c.engineer||'')+'"')+
     field('inspectionDate','Date of inspection','date')+field('engineerSign','ABFM Engineer signature (type full name)')+
     upload('engineerSignImage','Handwritten signature (optional)')+c.snags.map((s,i)=>s.result==='Pass'?'':select('result'+i,'Decision · '+e(s.ref),['Pass','Failed','Partial'])).join('')+'<label>Engineer remarks<textarea name="remarks"></textarea></label>','Record verification');
+  if(c.step===3)panel=adminRfqIssuedView(c);
   const rollbackPanel=c.step>0
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
@@ -1199,8 +1212,8 @@ function render() {
     '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol><h2>'+steps[c.step]+'</h2>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
-    (c.snags.length?rows(['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map(s=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending')])):'')+
-    (c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+(c.published&&c.snags.length?button('rfqDocument','RFQ document · Print PDF')+' ':'')+(c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
+    (c.snags.length&&c.step!==3?rows(['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map(s=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending')])):'')+
+    (c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+(c.published&&c.snags.length&&c.step!==3?button('rfqDocument','RFQ document · Print PDF')+' ':'')+(c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
     (c.bids.length?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
      c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+
      (hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
