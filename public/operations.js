@@ -122,12 +122,13 @@ function render(){
     section.append(node('p','Submitted total: '+money(bid.total||0)+' (AED)','meta'));
     const table=node('table');
     const head=node('thead'),headRow=node('tr');
-    ['BOQ Ref.','Work scope','Qty','Quoted rate (AED)','Line total (AED)'].forEach(label=>headRow.append(node('th',label)));
+    ['Snag No.','BOQ Ref.','Work scope','Qty','Actual rate (AED)','Actual total (AED)','Client price (AED)','Client total (AED)'].forEach(label=>headRow.append(node('th',label)));
     head.append(headRow);table.append(head);
     const body=node('tbody');
     (record.snags||[]).forEach((line,index)=>{
-      const rate=bid.rates?.[index]??0;
+      const rate=bid.rates?.[index]??0,clientRate=bid.customerRates?.[index]??null,qty=Number(line.qty||0);
       const row=node('tr');
+      row.append(node('td',String(index+1)));
       row.append(node('td',line.ref||''));
       row.append(node('td',line.description||''));
       row.append(node('td',String(line.qty??'')+' '+(line.unit||'')));
@@ -135,10 +136,24 @@ function render(){
       const latestRevision=quotations.length>1&&bid===quotations[quotations.length-1];
       if(latestRevision){rateCell.style.color='#13733f';rateCell.style.fontWeight='700';rateCell.title='Latest Rahati submission';}
       row.append(rateCell);
-      row.append(node('td',money(Math.round(Number(line.qty||0)*Number(rate)*100)/100)));
+      row.append(node('td',money(Math.round(qty*Number(rate)*100)/100)));
+      row.append(node('td',Number.isFinite(clientRate)?money(clientRate):'–'));
+      row.append(node('td',Number.isFinite(clientRate)?money(Math.round(qty*clientRate*100)/100):'–'));
       body.append(row);
     });
-    table.append(body);section.append(table);article.append(section);
+    table.append(body);section.append(table);
+    if(bid.manualAttachment?.data){
+      const download=node('button','Download manual Rahati quotation','secondary');
+      download.type='button';
+      download.addEventListener('click',()=>{
+        const link=document.createElement('a');
+        link.href=bid.manualAttachment.data;
+        link.download=String(bid.manualAttachment.name||'Rahati-quotation').replace(/[\\/]/g,'');
+        document.body.append(link);link.click();link.remove();
+      });
+      section.append(download);
+    }
+    article.append(section);
   }
   if(record.step===5&&quotations.length){
     const reject=node('button','Reject quotation · request Rahati resubmission','secondary');
