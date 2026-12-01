@@ -1057,9 +1057,12 @@ function caseInformationEditor(c){
       'Save case information')+'</details>';
 }
 function render() {
-  $('cases').innerHTML=cases.map((c,i)=>'<button class="secondary" id="case'+i+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button>').join('');
-  for (const [i,c] of cases.entries()) $('case'+i).onclick=()=>{selected=c.id;render();};
-  $('new').onclick=()=>{selected=undefined;render();};
+  const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
+  search.oninput=render;
+  const visible=cases.map((c,i)=>({c,i})).filter(({c})=>[caseLabel(c),c.quotationReference||''].join(' ').toLocaleLowerCase().includes(query));
+  $('cases').innerHTML=visible.length?visible.map(({c,i})=>'<button class="secondary" id="case'+i+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button>').join(''):'<p class="meta">No cases match this reference.</p>';
+  for (const {c,i} of visible) $('case'+i).onclick=()=>{selected=c.id;render();};
+  $('new').onclick=()=>{search.value='';selected=undefined;render();};
   const catalog=activeBoq();
   $('new').disabled=false;
   $('boqFile').disabled=false;
@@ -1072,6 +1075,8 @@ function render() {
     finally{event.target.value='';}
   };
   const c=cases.find(item=>item.id===selected);
+  if(query&&!visible.length){$('detail').innerHTML='<article><p>No cases match this reference. Check the case or tenant name.</p></article>';return;}
+  if(query&&c&&!visible.some(({c:item})=>item.id===c.id)){$('detail').innerHTML='<article><p>Select a case from the search results.</p></article>';return;}
   if(!c){
     $('detail').innerHTML='<article><h1>New snagging request</h1><p class="error" id="error" role="alert"></p>'+
       form('intake',field('client','Client')+field('site','Property / unit')+optionalField('tenantName','Tenant name','text','maxlength="200"')+'<label>Building name<input name="building"></label>'+field('contact','Requester / contact')+field('request','Request details')+
