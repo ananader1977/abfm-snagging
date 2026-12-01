@@ -620,7 +620,7 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     '<h3 class="rahati-vendor-heading">Preferred Vendor Details (preferred by client/technically recommended by Operations)</h3>'+
     '<div class="rahati-vendor-details"><strong>Vendor Name:</strong> Rahati Bayti Technical Services LLC <strong>Contact Number:</strong> 050 911 5350</div>'+
     '<h3 class="rahati-notes-heading">Important General Notes, Terms &amp; Special Conditions:</h3>'+
-    '<div class="rahati-general-notes">'+e(details.notes&&details.notes!=='As agreed for this quotation.'?details.notes:notes)+'</div>'+
+    '<div class="rahati-general-notes">'+e(notes)+(details.notes&&details.notes!=='As agreed for this quotation.'?'<p><strong>Additional notes:</strong> '+e(details.notes)+'</p>':'')+'</div>'+
     '<div class="rahati-payment-grid"><section><strong>Terms Of Payment:</strong><p>'+e(details.payment||'25% Advance, 75% on Completion')+'</p></section>'+
     '<section><strong>Payment Transfer Details:</strong><p><strong>Bank Name:</strong> Al Mashreq Bank<br><strong>Beneficiary:</strong> RAHATI BAYTI TECHNICAL SERVICES L.L.C<br><strong>Acc. Number:</strong> 019 101 334 068<br><strong>IBAN:</strong> AE 26033 0000 0191 0133 4068<br><strong>Swift Code:</strong> BOMLAEAD</p></section>'+
     '<section><strong>Authorized Stamp</strong></section></div>'+
