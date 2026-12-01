@@ -786,10 +786,35 @@ function attachInspectionEditor(dialog,c) {
     return 'Inspection report saved.';
   },'.inspection-document');
 }
-function assignedSnagEditor(c){
-  if(c.step!==1||!c.snags.length)return '';
-  return '<section class="confirmed-snag-editor"><h3>Snagging items added to this inspection</h3><p class="meta">Delete an item here if it was added by mistake. Review the list before publishing the inspection.</p>'+
-    c.snags.map((snag,index)=>'<div class="confirmed-snag-item"><h4>'+e(snag.ref)+' · '+(isNonBoq(snag)?'Non-BOQ custom scope':'BOQ')+'</h4><p><strong>Scope:</strong> '+e(snag.description)+'</p><p><strong>Qty:</strong> '+e(snag.qty)+' '+e(snag.unit)+'</p>'+button('deleteAssignedSnag'+index,'Delete snag item')+'</div>').join('')+'</section>';
+function openAssignedSnagEditor(c,snag,index){
+  if(c.step!==1)return;
+  const dialog=document.createElement('dialog');
+  dialog.className='snag-edit-dialog';
+  dialog.innerHTML='<form id="assignedSnagEditForm"><h2>Edit snag item · '+e(snag.ref||index+1)+'</h2>'+
+    '<label>Scope of work<textarea name="description" required maxlength="5000">'+e(snag.description||'')+'</textarea></label>'+
+    '<div class="snag-edit-inline-fields"><label>Qty<input name="qty" type="number" required min=".01" max="100000000" step=".01" value="'+e(snag.qty??'')+'"></label>'+
+    '<label>Unit<input name="unit" type="text" required maxlength="100" value="'+e(snag.unit||'')+'"></label></div>'+
+    '<label>Observation / recommended work<textarea name="notes" maxlength="5000">'+e(snag.notes||'')+'</textarea></label>'+
+    '<p class="error" role="alert"></p><button type="submit">Save changes</button> <button class="secondary cancel-snag-edit" type="button">Cancel</button></form>';
+  const formElement=dialog.querySelector('form');
+  const error=dialog.querySelector('[role="alert"]');
+  dialog.querySelector('.cancel-snag-edit').onclick=()=>dialog.close();
+  formElement.onsubmit=async event=>{
+    event.preventDefault();
+    if(!formElement.reportValidity())return;
+    const fields=Object.fromEntries(new FormData(formElement));
+    const qty=Number(fields.qty);
+    if(!Number.isFinite(qty)||qty<=0){error.textContent='Enter a quantity greater than zero.';return;}
+    const previous={description:snag.description,qty:snag.qty,unit:snag.unit,notes:snag.notes};
+    Object.assign(snag,{description:String(fields.description||'').trim(),qty,unit:String(fields.unit||'').trim(),notes:String(fields.notes||'').trim()});
+    log(c,'Edited snag item '+snag.ref+' during Inspection Assigned');
+    const submit=formElement.querySelector('button[type="submit"]');submit.disabled=true;
+    try{await save('/api/state',{cases,catalog});dialog.close();}
+    catch(saveError){Object.assign(snag,previous);error.textContent=saveError.message;submit.disabled=false;}
+  };
+  document.body.append(dialog);
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.showModal();
 }
 function confirmedSnagEditor(c){
   if(c.step!==2)return '';
@@ -1189,7 +1214,7 @@ function render() {
     '<div id="nonBoqFields" hidden>'+field('customDescription','Non-BOQ work description')+field('customUnit','Unit of measure')+
     optionalField('customRate','ABFM BOQ Price (AED) · optional during snagging','number','min="0.01" max="100000000" step=".01"')+
     '<p class="meta">Non-BOQ items are excluded from the 21% BOQ margin check.</p></div>'+
-    field('qty','Measured quantity','number','min=".01" step=".01"')+upload('before','Before photo')+field('notes','Observation / recommended work'),'Add confirmed snag')+assignedSnagEditor(c)+(c.snags.length?button('confirm','Publish inspection and confirm snags'):button('no-work','Publish inspection · no reinstatement required'));
+    field('qty','Measured quantity','number','min=".01" step=".01"')+upload('before','Before photo')+field('notes','Observation / recommended work'),'Add confirmed snag')+(c.snags.length?button('confirm','Publish inspection and confirm snags'):button('no-work','Publish inspection · no reinstatement required'));
   if(c.step===2)panel=confirmedSnagEditor(c)+(c.snags.length?form('rfq',field('deadline','Quote deadline','date')+field('instructions','Site instructions'),'Record RFQ to Rahati Bayti and Guardian'):'');
   if(c.step===3||c.step===4){
     panel='<div class="supplier"><img id="rahati" src="'+(globalThis.brand?.rahati||'rahati.png')+'" alt="Rahati Bayti">Guardian</div>'+
@@ -1225,7 +1250,7 @@ function render() {
     '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol><h2>'+steps[c.step]+'</h2>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
-    (c.snags.length&&c.step!==3?rows(['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map(s=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending')])):'')+
+    (c.snags.length&&c.step!==3?rows(c.step===1?['Line type','Reference','Scope','Qty','Evidence','Verification','Actions']:['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map((s,i)=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?[button('editAssignedSnag'+i,'Edit')+' '+button('deleteAssignedSnag'+i,'Delete')]:[])])):'')+
     (c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+(c.published&&c.snags.length&&c.step!==3?button('rfqDocument','RFQ document · Print PDF')+' ':'')+(c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
     (c.bids.length?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
      c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+
@@ -1368,12 +1393,16 @@ function render() {
       log(c,'Deleted confirmed snag '+snag.ref+(oldQuoteRefs.length?' before RFQ; prior quotations cleared ('+oldQuoteRefs.join(', ')+')':''));
     });
   });
-  if(c.step===1)c.snags.forEach((snag,index)=>bind('deleteAssignedSnag'+index,()=>{
-    if(c.step!==1)throw Error('Snag items can only be deleted during Inspection Assigned.');
-    if(!window.confirm('Delete '+snag.ref+' from this inspection?'))return;
-    c.snags.splice(index,1);
-    log(c,'Deleted snag item '+snag.ref+' during Inspection Assigned');
-  }));
+  if(c.step===1)c.snags.forEach((snag,index)=>{
+    const edit=$('editAssignedSnag'+index);
+    if(edit)edit.onclick=()=>openAssignedSnagEditor(c,snag,index);
+    bind('deleteAssignedSnag'+index,()=>{
+      if(c.step!==1)throw Error('Snag items can only be deleted during Inspection Assigned.');
+      if(!window.confirm('Delete '+snag.ref+' from this inspection?'))return;
+      c.snags.splice(index,1);
+      log(c,'Deleted snag item '+snag.ref+' during Inspection Assigned');
+    });
+  });
   bind('assign',v=>{Object.assign(c,v);move(c,1);});
   bind('rollback',v=>{
     const target=Number(v.targetStep),reason=String(v.reason||'').trim();
