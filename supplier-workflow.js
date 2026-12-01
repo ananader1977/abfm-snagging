@@ -19,8 +19,15 @@ function applySupplierAction(c,user,body,now=new Date()) {
     if(!reference||!Array.isArray(rates)||rates.length!==c.snags.length||!rates.length||rates.some(rate=>!Number.isFinite(rate)||rate<0||rate>1e8||cents(rate)/100!==rate)){
       throw new StorageError(400,'Enter a quotation reference and a valid rate for every quotation line.');
     }
-    const customerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
-    if(customerRates.length!==c.snags.length||customerRates.some(rate=>!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate)){
+    const suppliedCustomerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
+    const customerRates=c.snags.map((line,index)=>{
+      const supplied=suppliedCustomerRates[index];
+      if(Number.isFinite(supplied))return supplied;
+      const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
+      const actual=rates[index];
+      return !nonBoq&&Number.isFinite(actual)&&actual>0?Math.ceil(actual/.79*100)/100:supplied;
+    });
+    if(suppliedCustomerRates.length!==c.snags.length||customerRates.some(rate=>!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate)){
       throw new StorageError(400,'Enter a valid proposed customer price for every quotation line.');
     }
     let manualAttachment=null;
