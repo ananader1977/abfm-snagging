@@ -1083,7 +1083,7 @@ function report(c,type) {
     '<button class="print">Print / Save PDF</button> '+(quote?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
     '<button class="dismiss secondary">Close</button>';
   document.body.append(dialog);
-  dialog.querySelector('.print').onclick=()=>window.print();
+  dialog.querySelector('.print').onclick=()=>rahatiPreview&&rahatiBid?printRahatiQuotation(clientPreview,rahatiBid.reference,'Client',rahatiBid.template||'detailed'):window.print();
   if(inspection)attachInspectionEditor(dialog,c);
   if(quote){
     dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotationFields(c,tenant).reference+'-'+(tenant?'Tenant':'DP-World')+'-Quotation',c,tenant);
