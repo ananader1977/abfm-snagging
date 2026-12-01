@@ -36,15 +36,15 @@ function wireSubmit(form,handler){
 }
 function quotationForm(record,c){
   const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter both your actual cost and proposed price to the customer for each Non-BOQ line. The proposed price contributes to the overall target. Your actual costs remain the quotation cost. Any agreed 20% net rate instruction still applies.</p>':'';
-  const inputs=record.items.map((line,i)=>{
+  const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope.</p>':'';
+  const lines=record.items.map((line,i)=>{
     const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-    return field('rate'+i,e(line.ref)+' · '+e(line.description)+' · '+
-      (Number.isFinite(line.vendorBudget)?'Vendor budget '+money(line.vendorBudget):'Non-BOQ actual cost')+' · Qty '+line.qty,'number',
-      'min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'"')+
-      (nonBoq?field('customerRate'+i,'Proposed customer price · '+e(line.ref),'number','min=".01" max="100000000" step=".01" required'):'');
-  }).join('');
-  return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+field('reference','Quotation reference')+inputs+
+    const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Your rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
+      (nonBoq?'<label class="supplier-rate-field"><span>Proposed customer price (AED)</span><input name="customerRate'+i+'" type="number" min=".01" max="100000000" step=".01" required></label>':'');
+    return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
+  });
+  return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+field('reference','Quotation reference')+
+    rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines)+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
     '<button id="supplierPreview" type="button">Preview quotation</button><button type="submit">Submit quotation</button></form>';
 }
@@ -154,10 +154,10 @@ function renderAssigned(message){
   detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+(record.tenantName?' · '+e(record.tenantName):'')+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+(record.tenantName?'<p><strong>Tenant name:</strong> '+e(record.tenantName)+'</p>':'')+banner+
     (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
     (record.quotations?.length?quotationCards:'')+signedWcr+
-    rows(['Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map(line=>[
-      (line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
+    (record.stage==='quotation'?quotationForm(record,c):rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
+      i+1,(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
       e(line.ref),e(line.description),e(line.unit),line.qty,photo(line.before,'Before')
-    ]))+(record.stage==='quotation'?quotationForm(record,c):record.stage==='reinspection'?reinspectionForm(record,c):
+    ])))+(record.stage==='reinspection'?reinspectionForm(record,c):
       record.stage==='quotation-submitted'?'<p>Your quotation has been received by ABFM. It remains available above.</p>':
       record.stage==='award-status'?'<p>Your quotation and case status are available above while ABFM processes approval and authorization.</p>':
       record.stage==='completed'?'<p>Work is signed off. Your quotation and submitted signed WCR remain available above.</p>':
