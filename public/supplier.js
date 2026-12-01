@@ -35,6 +35,14 @@ function wireSubmit(form,handler){
   };
 }
 function quotationForm(record,c){
+  const savedQuote=record.quotations?.at(-1);
+  const savedDetails=savedQuote?.details?.detailed||savedQuote?.details?.standard||{};
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dubai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+  const quoteTerms='<fieldset class="supplier-quotation-terms"><legend>Quotation details required before preview</legend>'+
+    '<label>Quotation date<input name="date" type="date" required value="'+e(savedDetails.date||today)+'"></label>'+
+    '<label>Offer validity (days)<input name="validityDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.validityDays||'')+'"></label>'+
+    '<label>Delivery period from receipt of P.O. and permit (days)<input name="deliveryDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.deliveryDays||'')+'"></label>'+
+    '<label>Work completion period from permit and advance payment (days)<input name="completionDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.completionDays||'')+'"></label></fieldset>';
   const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
   const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ client prices are included in the overall target. The agreed 20% net rate instruction applies.</p>':'';
   const lines=record.items.map((line,i)=>{
@@ -45,7 +53,7 @@ function quotationForm(record,c){
   });
   const lineTable=rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines)
     .replace('<div class="wide">','<div class="wide supplier-quote-lines">').replace('<table>','<table class="supplier-rate-table">');
-  return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+
+  return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+quoteTerms+
     lineTable+
     '<label class="manual-quotation-upload">Attach your quotation in Rahati’s format (PDF or Excel; reference copy)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><small class="manual-quotation-help">This file is saved for reference and can be downloaded alongside the actual-cost and client-price quotations.</small>'+
     '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
@@ -180,7 +188,7 @@ function renderAssigned(message){
   if(!record){detail.innerHTML='<article><h1>'+(query?'No matching cases':'No supplier cases available')+'</h1>'+banner+'</article>';return;}
   const c={id:record.id,site:record.site,client:record.client,contact:record.contact,building:record.building,tenantName:record.tenantName||'',
     inspection:record.inspection,reinstatement:record.reinstatement,request:record.request,quotationReference:record.quotationReference,
-    order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rfq:{instructions:record.instructions,deadline:record.deadline}};
+    order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rahatiQuotationDetails:record.quotations?.at(-1)?.details||{},rfq:{instructions:record.instructions,deadline:record.deadline}};
   const stageTitle=stageNames[record.step]||'Case';
   const quotationCards=(record.quotations||[]).map((quotation,index)=>
     '<section class="supplier-submitted-quote"><h2>Rahati quotation · '+e(quotation.reference)+(index===record.quotations.length-1&&record.quotations.length>1?' · Latest submission':'')+'</h2>'+
@@ -216,6 +224,11 @@ function renderAssigned(message){
   const quote=$('supplierQuote');
   if(quote){
     const rates=()=>record.items.map((_,i)=>readRate(quote.elements['rate'+i].value));
+    const quotationDetailValues=()=>{
+      const fields={date:quote.elements.date.value,validityDays:quote.elements.validityDays.value,
+        deliveryDays:quote.elements.deliveryDays.value,completionDays:quote.elements.completionDays.value};
+      return {detailed:{...fields},standard:{...fields}};
+    };
     const customerRates=()=>record.items.map((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?readRate(quote.elements['customerRate'+i].value):null);
     const clientRates=()=>{
       const actual=rates(),proposed=customerRates();
@@ -255,6 +268,7 @@ function renderAssigned(message){
       if(!quote.reportValidity())return;
       const current=rates(),proposed=customerRates(),client=clientRates();
       if(current.some(rate=>rate===null)||proposed.some((rate,i)=>(record.items[i].source==='Non-BOQ'||String(record.items[i].ref||'').startsWith('NBOQ-'))&&rate===null))return showError('Enter all Rahati rates and each Non-BOQ client price.');
+      c.rahatiQuotationDetails=quotationDetailValues();
       previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,client,quote.elements.template.value,view);
     };
     $('supplierPreviewActual').onclick=()=>preview('actual');
@@ -263,7 +277,7 @@ function renderAssigned(message){
       const file=fields.get('manualQuote');
       const manualAttachment=file?.size?await readManualQuote(file):null;
       await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),
-        manualAttachment,template:fields.get('template'),details:c.rahatiQuotationDetails});
+        manualAttachment,template:fields.get('template'),details:quotationDetailValues()});
       await loadAssigned('Your actual-cost and client-price quotations were submitted to ABFM.');
     });
   }
