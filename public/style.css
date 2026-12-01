@@ -222,7 +222,7 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .supplier-rate-field{display:block;min-width:150px;margin:3px 0}
 .supplier-rate-field span{display:block;font-size:.82rem;font-weight:600}
 .supplier-rate-field input{min-width:130px;padding:7px}
-.wide:has(.supplier-rate-field){max-width:100%;overflow-x:auto}
+.wide:has(.supplier-rate-field){max-width:100%;overflow-x:hidden}
 .supplier-quote-lines{max-width:100%;overflow-x:hidden}
 .supplier-rate-table{width:100%;min-width:0;table-layout:fixed}
 .supplier-rate-table :is(th,td){padding:6px 4px;overflow-wrap:anywhere}
