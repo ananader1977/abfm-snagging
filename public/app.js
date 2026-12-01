@@ -631,6 +631,19 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     '<div class="quote-signatures"><div><strong>Al Bonian FM</strong><span class="quote-sign-line"></span><span>Authorized Signatory · Date: __________</span></div>'+
     '<div><strong>Authorized Signatory</strong><span class="quote-sign-line"></span><span>Signature · Date: __________</span></div></div></section>';
 }
+function rahatiQuotationFilename(c,reference,view,template){
+  const safe=value=>String(value||'').normalize('NFKC').replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+  return ['RB-QR',safe(c.client)||'Client',safe(reference)||'Quotation',view,safe(template)].filter(Boolean).join('-');
+}
+function printRahatiQuotation(c,reference,view,template){
+  const previous=document.title,name=rahatiQuotationFilename(c,reference,view,template);
+  let timer;
+  const restore=()=>{document.title=previous;clearTimeout(timer);window.removeEventListener('afterprint',restore);};
+  document.title=name;
+  window.addEventListener('afterprint',restore,{once:true});
+  timer=setTimeout(restore,120000);
+  window.print();
+}
 function showRecordedRahatiQuotation(c,bid,view='actual') {
   if(!bid||bid.supplier!=='Rahati Bayti')return;
   const template=bid.template==='standard'?'standard':'detailed';
@@ -657,8 +670,8 @@ function showRecordedRahatiQuotation(c,bid,view='actual') {
       '<button class="dismiss secondary" type="button">Close</button>';
     dialog.querySelector('.actual').onclick=()=>{view='actual';render();};
     dialog.querySelector('.client').onclick=()=>{view='client';render();};
-    dialog.querySelector('.print').onclick=()=>window.print();
-    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,bid.reference+'-Rahati-'+(client?'Client':'Actual')+'-'+template);
+    dialog.querySelector('.print').onclick=()=>printRahatiQuotation(quoteCase,bid.reference,client?'Client':'Actual',template);
+    dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,rahatiQuotationFilename(quoteCase,bid.reference,client?'Client':'Actual',template));
     dialog.querySelector('.summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(quoteCase,bid.reference,client?finalCustomerRates:rates,template),bid.reference+'-Rahati-'+(client?'Client':'Actual')+'-Summary');
     const manual=dialog.querySelector('.manual');
     if(manual)manual.onclick=()=>downloadRahatiManualAttachment(bid.manualAttachment);
@@ -695,8 +708,8 @@ function showRahatiQuotation(c,bidForm) {
     '<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> '+
     '<button class="print" type="button">Print / Save PDF</button> <button class="excel secondary" type="button">Download Excel</button> <button class="vendor-summary secondary" type="button">Download Excel summary</button> <button class="dismiss secondary" type="button">Close</button>';
   document.body.append(dialog);
-  dialog.querySelector('.print').onclick=()=>window.print();
-  dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,reference+'-Rahati-'+template);
+  dialog.querySelector('.print').onclick=()=>printRahatiQuotation(c,reference,'Actual-Client',template);
+  dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,rahatiQuotationFilename(c,reference,'Actual-Client',template));
   dialog.querySelector('.vendor-summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(c,reference,rates,template),reference+'-Rahati-Summary');
   wireQuotationEditor(dialog,renderSheet,async updates=>{
     const previous=c.rahatiQuotationDetails;
