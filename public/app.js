@@ -514,7 +514,7 @@ const rahatiFieldSpecs=[
 function rahatiQuotationFields(c,reference,template) {
   return {
     date:quotationFields(c,false).date,recipient:'Al Bonian FM',address:c.site||'',phone:'',
-    subject:'Reinstatement works · '+[c.tenantName,c.building||c.site].filter(Boolean).join(' - '),requester:c.contact||'',location:c.site||'',
+    subject:[c.tenantName,c.building||c.site].filter(Boolean).join(' - '),requester:c.contact||'',location:c.site||'',
     task:c.inspection||c.id,response:'Quoted BOQ items are listed below',instructions:c.rfq?.instructions||'',
     notes:'As agreed for this quotation.',payment:'As agreed.',remarks:'',
     ...c.rahatiQuotationDetails?.[template],reference
@@ -578,11 +578,11 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     '<h3>Technical Qualification Sheet</h3>'+
     rows(['SN','Description','Service Provider Response'],[[1,'Scope of work as per RFQ',e(details.response||'–')],[2,'Site instructions',e(details.instructions||'–')]]):'';
   return '<section class="rahati-sheet '+(detailed?'rahati-detailed':'rahati-standard')+'">'+
-    '<div class="rahati-heading"><img src="'+e(logo)+'" alt="Rahati Bayti Technical Services"><div><h2 id="rahati-quote-title">QUOTATION</h2><div lang="ar" dir="rtl">عرض أسعار</div></div></div>'+
+    '<div class="rahati-heading"><img src="'+e(logo)+'" alt="Rahati Bayti Technical Services"><div><h2 id="rahati-quote-title">QUOTATION</h2><div lang="ar" dir="rtl">عرض أسعار</div></div><div class="rahati-company-details"><strong>Rahati Bayti - LLC</strong><span>TRN: 104661333500003</span><span>+971 52 521 9905</span><span>+971 50 911 5350</span></div></div>'+
     '<div class="rahati-identifiers"><strong>No. '+e(details.reference)+'</strong><strong>Date: '+e(date)+'</strong></div>'+
     '<div class="rahati-meta">'+meta('To:',details.recipient,'حضرة')+meta('Address:',details.address,'العنوان')+meta('Tel.:',details.phone,'هاتف')+
     meta('Quotation For:',details.subject,'عرض لزوم')+'</div>'+
-    (detailed?'<p class="rahati-rfq">Request For Quotation (RFQ)<br>Procurement and Logistics Department</p>':'')+
+    (detailed?'<div class="rahati-rfq"><img src="'+e(globalThis.brand?.abfm||'abfm.jpg')+'" alt="Al Bonian FM"><div><strong>Request For Quotation (RFQ)</strong><br>Procurement and Logistics Department</div></div>':'')+
     technical+'<div class="rahati-items">'+rows(headings,items)+'</div>'+
     '<table class="rahati-totals"><tbody>'+
     [['Total Excluding VAT',subtotalCents],['5% VAT',vatCents],['Total Including VAT',totalCents]].map(([label,value])=>'<tr><th scope="row">'+label+'</th><td>'+money(value/100)+'</td></tr>').join('')+
