@@ -552,14 +552,14 @@ function downloadQuotationExcel(dialog,filename,c,tenant) {
   const data=c?dpwQuotationWorkbookData(c,tenant):quoteWorkbookData(dialog.querySelector('.rahati-sheet,.quote-sheet'));
   downloadExcelFile(data,filename);
 }
-function quotationSummaryData(c) {
+function quotationSummaryData(c,reviewedBid) {
   const awarded=c.bids[c.awardedBid];
-  const bid=awarded||c.bids.at(-1);
+  const bid=reviewedBid||awarded||c.bids.at(-1);
   if(!bid||!Number.isFinite(bid.total)||!c.snags.every(line=>Number.isFinite(line.rate)))return null;
   return {lines:[
     ['Quotation summary'],
     ['Quotation reference','Case ID','Client','Property / location','Supplier','Supplier quotation reference','Supplier selection','Total supplier cost (AED, excl. VAT)','Total ABFM selling price (AED, excl. VAT)'],
-    [quotationFields(c,false).reference,c.id,c.client,c.site,bid.supplier,bid.reference,awarded?'Awarded':'Latest quotation received',bid.total,total(c)]
+    [quotationFields(c,false).reference,c.id,c.client,c.site,bid.supplier,bid.reference,bid===awarded?'Awarded':reviewedBid?'Selected quotation':'Latest quotation received',bid.total,total(c)]
   ],classNames:new Set([2]),pictures:[]};
 }
 
@@ -1099,13 +1099,13 @@ function workCompletionReport(c){
     sign(verification.signature,'Al Bonian FM Representative')+'</div></section>'+
     '<section class="client-wcr-remarks"><strong>Remarks</strong><p>'+e(c.supplierWcr?.remarks||verification.remarks||'')+'</p></section></section>';
 }
-function report(c,type) {
+function report(c,type,selectedRahatiBid) {
   const inspection = type === 'Inspection report';
   const rfqDocument = type === 'RFQ document';
   const tenant=type==='Tenant quotation';
   const quote=tenant||type==='DP World quotation';
   const rahatiPreview=type==='Rahati Client Preview';
-  const rahatiBid=rahatiPreview?c.bids.findLast(item=>item.supplier==='Rahati Bayti'):null;
+  const rahatiBid=rahatiPreview?(selectedRahatiBid||c.bids.findLast(item=>item.supplier==='Rahati Bayti')):null;
   const clientPreview=rahatiBid?{...c,rahatiQuotationDetails:{...c.rahatiQuotationDetails,...(rahatiBid.details||{})}}:null;
   const clientPreviewRates=rahatiBid?c.snags.map((snag,index)=>isNonBoq(snag)?customerPrice(rahatiBid,index):snag.rate):[];
   const wcr=type.includes('WCR');
@@ -1154,6 +1154,36 @@ function bidComparison(c, useSnagNumbers=false) {
       isNonBoq(s)?'N/A':Number.isFinite(s.rate)?money(s.rate):'Review',proposed===null?'—':money(proposed),
       uplift?.meets?'Pass':'<strong class="error">Combined price is below target</strong>'];
   })));
+}
+function receivedQuoteDetails(c,bid){
+  const price=value=>Number.isFinite(value)?money(value):'—';
+  const hasCustomScope=c.snags.some(isNonBoq);
+  const showProposedPrice=bid?.supplier==='Rahati Bayti'&&hasCustomScope;
+  const uplift=budgetUplift(c,bid);
+  const submitted=bid&&Number.isFinite(bid.total)
+    ?'<p><strong>Submitted total:</strong> '+price(bid.total)+' before VAT</p>':'';
+  const pricing=uplift?'<p class="'+(uplift.meets?'meta':'error')+'">Combined customer selling price: '+price(uplift.selling/100)+
+    ' · '+(uplift.meets?'Meets the 21% pricing rule':'Below the 21% pricing requirement')+'</p>':'';
+  const target=uplift&&bid.supplier==='Rahati Bayti'?Math.round(uplift.selling*.79):null;
+  const targetStatus=target===null?'':'<p class="'+(uplift.budget>target?'error':'meta')+'">Rahati target budget: '+price(target/100)+
+    ' · '+(uplift.budget>target?'Above target':'Within target')+'</p>';
+  if(!c.snags.length)return submitted+pricing+targetStatus+'<p class="meta">No snag items recorded.</p>';
+  const headings=['Snag No.','Reference and scope','Qty',...(bid?['Vendor budget / unit','Supplier rate / unit','ABFM BOQ price / unit']:[]),
+    ...(showProposedPrice?['Rahati proposed client price / unit']:[])];
+  const lines=c.snags.map((snag,index)=>{
+    const nonBoq=isNonBoq(snag);
+    const evidence=photo(snag.before,'Before')+photo(snag.after,'After');
+    const scope='<strong>'+e(snag.ref||'Custom scope')+'</strong>'+
+      (nonBoq?' <span class="nonboq-badge">NON-BOQ</span>':'')+'<br>'+e(snag.description)+
+      (snag.notes?'<br>'+e(snag.notes):'')+(evidence?'<details><summary>Photos</summary>'+evidence+'</details>':'');
+    const rate=bid?.rates?.[index];
+    const supplierRate=Number.isFinite(rate)&&bid.supplier==='Rahati Bayti'&&changedRate(snag,rate)
+      ?'<strong class="error">'+price(rate)+' · Changed</strong>':price(rate);
+    return [index+1,scope,e(snag.qty)+' '+e(snag.unit),
+      ...(bid?[price(snag.budget),supplierRate,nonBoq?'—':price(snag.rate)]:[]),
+      ...(showProposedPrice?[price(customerPrice(bid,index))]:[])];
+  });
+  return submitted+pricing+targetStatus+caseRows(headings,lines);
 }
 function findScopes(catalog,query) {
   const normalize=text=>String(text).normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'');
@@ -1285,22 +1315,35 @@ function render() {
     '<p class="meta">Non-BOQ items are excluded from the 21% BOQ margin check.</p></div>'+
     field('qty','Measured quantity','number','min=".01" step=".01"')+upload('before','Before photo')+field('notes','Observation / recommended work'),'Add confirmed snag')+(c.snags.length?button('confirm','Publish inspection and confirm snags'):button('no-work','Publish inspection · no reinstatement required'));
   if(c.step===2)panel=confirmedSnagEditor(c)+(c.snags.length?form('rfq',field('deadline','Quote deadline','date')+field('instructions','Site instructions'),'Record RFQ to Rahati Bayti and Guardian'):'');
-  if(c.step===3||c.step===4){
-    panel='<div class="supplier"><img id="rahati" src="'+(globalThis.brand?.rahati||'rahati.png')+'" alt="Rahati Bayti">Guardian</div>'+
+  if(c.step===4){
+    const quotationEntry=
       form('bid',select('supplier','Supplier',suppliers)+field('reference','Quotation reference')+
       '<p id="bidBudgetStatus" class="meta" role="status"></p>'+
       c.snags.map((s,i)=>field('rate'+i,(isNonBoq(s)?'Rahati actual cost · ':'Supplier rate · ')+ 'BOQ S.N. '+e(boqSerial(s,i))+' · '+e(s.ref),'number','min="0" max="100000000" step=".01"')+(isNonBoq(s)?field('customerRate'+i,'Rahati proposed customer price · '+e(s.ref),'number','min="0" max="100000000" step=".01"'):'')).join('')+
       '<p id="rahatiTargetNotice" class="meta" role="status" aria-live="polite"></p>'+
       '<div id="rahatiPrintOptions"><label>Rahati quotation format<select name="rahatiTemplate"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
       button('previewRahati','Preview Rahati quotation')+'</div>','Record quotation revision');
-    panel+=form('vendorReturn',field('quotation','Import a previously issued Rahati quotation','file','accept=".pdf,.json,application/pdf,application/json"'),'Import Rahati quotation');
+    const quotationImport=form('vendorReturn',field('quotation','Previously issued Rahati quotation','file','accept=".pdf,.json,application/pdf,application/json"'),'Import Rahati quotation');
+    panel='<section><h2>Review quotation</h2>';
     if(c.bids.length){
       const nonBoqPriceFields=c.snags.map((snag,i)=>snag.source==='Non-BOQ'
         ?field('sell'+i,'ABFM selling price · '+e(snag.ref),'number','min="0.01" max="100000000" step=".01" value="'+(Number.isFinite(snag.rate)?snag.rate:'')+'"')
         :'').join('');
-      panel+=caseRows(['Supplier','Reference','Bid total'],c.bids.map(b=>[e(b.supplier),e(b.reference),money(b.total)]))+
-        form('award',nonBoqPriceFields+'<label>Award recommendation<select name="bid">'+c.bids.map((b,i)=>'<option value="'+i+'">'+e(b.supplier+' · '+b.reference)+'</option>').join('')+'</select></label>'+field('reason','Award justification'),'Send to CS approval');
+      const bidOptions=c.bids.map((bid,index)=>{
+        const repeated=c.bids.some((other,otherIndex)=>otherIndex!==index&&other.supplier===bid.supplier&&other.reference===bid.reference);
+        const version=repeated?' · Submission '+(c.bids.slice(0,index+1).filter(other=>other.supplier===bid.supplier&&other.reference===bid.reference).length):'';
+        return '<option value="'+index+'">'+e(bid.supplier+' · '+bid.reference+version)+'</option>';
+      }).join('');
+      panel+=form('award','<label>Quotation for review and approval<select name="bid">'+bidOptions+'</select></label>'+
+        '<div id="receivedQuoteDetails">'+receivedQuoteDetails(c,c.bids[0])+'</div>'+
+        '<div class="case-report-actions">'+button('viewReceivedQuote','View Rahati quotation')+' '+
+        button('receivedClientPreview','Preview ABFM client prices')+' '+button('quoteSummary','Download quotation summary · Excel')+'</div>'+
+        nonBoqPriceFields+field('reason','Award justification'),'Send to CS approval');
+    }else{
+      panel+='<p class="meta">No supplier quotation recorded.</p>'+receivedQuoteDetails(c);
     }
+    panel+='<details'+(c.bids.length?'':' open')+'><summary>Record or import a quotation</summary>'+
+      quotationEntry+quotationImport+'</details></section>';
   }
   if(c.step===5)panel=form('cs',field('approver','CS approver'),'Record CS approval');
   if(c.step===6)panel=form('send',field('submission','Client submission reference'),'Record submission to client');
@@ -1317,7 +1360,7 @@ function render() {
     :'';
   const summary=[c.id,c.tenantName,c.building,c.client,c.contact].filter(value=>value&&value!==c.site);
   const cafmTasks=[...new Set([c.inspection,c.reinstatement].filter(Boolean))];
-  const pricing=c.bids.length?(earlyInspection
+  const pricing=c.step!==4&&c.bids.length?(earlyInspection
     ?'<details><summary>Supplier rate comparison</summary>'+bidComparison(c,true)+'</details>'
     :'<h3>Supplier rate comparison</h3>'+bidComparison(c)):'';
   $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+
@@ -1329,14 +1372,14 @@ function render() {
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+
     (earlyInspection?'<h2>Inspection</h2>':'')+panel+
     (earlyInspection?'<h3>Snag items</h3>':'')+
-    (c.snags.length&&c.step!==3?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
+    (c.snags.length&&c.step!==3&&c.step!==4?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
     pricing+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
     (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+
-    c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+'</div>'+
+    (c.step===4?'':c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join(''))+'</div>'+
     (c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
-    (c.bids.length&&c.step!==3?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
-     (hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
+    (c.bids.length&&c.step!==3&&c.step!==4?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
+     (c.step!==4&&hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
   bind('caseInformation',values=>{
@@ -1538,15 +1581,24 @@ function render() {
   bind('bid',v=>recordBid(c,v.supplier,v.reference,c.snags.map((_,i)=>readRate(v['rate'+i])),c.snags.map((s,i)=>isNonBoq(s)?readRate(v['customerRate'+i]):null)));
   if($('award')){
     const award=$('award');
-    const syncSuggestedPrices=()=>{
-      const bid=c.bids[Number(award.elements.bid.value)];
-      for(const [i,snag] of c.snags.entries())if(isNonBoq(snag)){
+    const currentBid=()=>c.bids[Number(award.elements.bid.value)];
+    const review=$('receivedQuoteDetails');
+    const viewQuote=$('viewReceivedQuote');
+    const previewClient=$('receivedClientPreview');
+    const updateReview=()=>{
+      const bid=currentBid();
+      review.innerHTML=receivedQuoteDetails(c,bid);
+      viewQuote.hidden=bid?.supplier!=='Rahati Bayti';
+      previewClient.hidden=viewQuote.hidden||!c.snags.every((snag,i)=>!isNonBoq(snag)||Number.isFinite(customerPrice(bid,i)));
+      for(const [i,snag] of c.snags.entries()){
         const field=award.elements['sell'+i];
-        if(field&&Number.isFinite(bid?.customerRates?.[i]))field.value=bid.customerRates[i];
+        if(field)field.value=customerPrice(bid,i)??(Number.isFinite(snag.rate)?snag.rate:'');
       }
     };
-    award.elements.bid.addEventListener('change',syncSuggestedPrices);
-    syncSuggestedPrices();
+    award.elements.bid.addEventListener('change',updateReview);
+    viewQuote.onclick=()=>showRecordedRahatiQuotation(c,currentBid());
+    previewClient.onclick=()=>report(c,'Rahati Client Preview',currentBid());
+    updateReview();
   }
   bind('award',v=>{
     for(const [i,snag] of c.snags.entries())if(snag.source==='Non-BOQ'){
@@ -1575,7 +1627,8 @@ function render() {
   });
   if($('rahatiClientPreview'))$('rahatiClientPreview').onclick=()=>report(c,'Rahati Client Preview');
   if($('quoteSummary'))$('quoteSummary').onclick=()=>{
-    const summary=quotationSummaryData(c);
+    const choice=$('award')?.elements.bid;
+    const summary=quotationSummaryData(c,choice?c.bids[Number(choice.value)]:undefined);
     if(!summary){$('error').textContent='A supplier quotation and valid ABFM selling prices are required.';return;}
     downloadExcelFile(summary,quotationFields(c,false).reference+'-Quotation-Summary');
   };
