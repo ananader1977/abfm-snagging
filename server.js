@@ -614,16 +614,7 @@ const port = Number(process.env.PORT ?? 3000);
   if(staging)await pool.query('CREATE SCHEMA IF NOT EXISTS '+schema);
   await storage.initialize();
   await pool.query(`CREATE TABLE IF NOT EXISTS snagging_session (
-    token_hash text PRIMARY KEY CHECK(token_hash ~ '^[a-f0-9]{64}Object.fromEntries(Array.from({length:73},(_,i)=>['New BOQ - '+(i+1),'Signed BOQ - '+(i+364)]));
-  const migration=await storage.migrateBoqReferences(referenceMap);
-  if(migration.itemCount||migration.catalogCount)console.log('BOQ reference migration applied',JSON.stringify(migration));
-})().then(()=>{
-  server.listen(port,host,()=>console.log('ABFM Snagging server listening on port '+server.address().port));
-}).catch(error=>{
-  console.error('Unable to initialize PostgreSQL storage',error.code||error.name);
-  pool.end().finally(()=>{process.exitCode=1;});
-});
-),
+    token_hash text PRIMARY KEY,
     username text NOT NULL,
     role text NOT NULL,
     legacy boolean NOT NULL DEFAULT false,
