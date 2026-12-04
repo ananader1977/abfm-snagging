@@ -264,7 +264,7 @@ function vendorBudget(snag,catalog) {
 const lineKey = (s,i) => i+':'+s.ref;
 function recordBid(c,supplier,reference,rates,customerRates=[]) {
   if(!suppliers.includes(supplier)||typeof reference!=='string'||!reference.trim()||rates.length!==c.snags.length||rates.some(rate=>rate===null))throw Error('Enter a quotation reference and an actual cost for every line.');
-  if(supplier==='Rahati Bayti')for(const [index,snag] of c.snags.entries())if(isNonBoq(snag)&&(!Number.isFinite(customerRates[index])||customerRates[index]<=0))throw Error('Enter Rahati’s proposed customer price for '+snag.ref+'.');
+  if(supplier==='Rahati Bayti')for(const [index,snag] of c.snags.entries())if(isNonBoq(snag)&&(!Number.isFinite(customerRates[index])||customerRates[index]<0))throw Error('Enter Rahati’s proposed customer price for '+snag.ref+'.');
   if(supplier==='Rahati Bayti')for(const snag of c.snags)snag.budget=vendorBudget(snag,activeBoq());
   const bidTotal=c.snags.reduce((sum,s,i)=>sum+Math.round(amount(rates[i],s.qty)*100),0)/100;
   c.bids.push({supplier,reference:reference.trim(),rates,customerRates,total:bidTotal});
@@ -1219,7 +1219,7 @@ function render() {
     panel='<div class="supplier"><img id="rahati" src="'+(globalThis.brand?.rahati||'rahati.png')+'" alt="Rahati Bayti">Guardian</div>'+
       form('bid',select('supplier','Supplier',suppliers)+field('reference','Quotation reference')+
       '<p id="bidBudgetStatus" class="meta" role="status"></p>'+
-      c.snags.map((s,i)=>field('rate'+i,(isNonBoq(s)?'Rahati actual cost · ':'Supplier rate · ')+e(s.ref),'number','min="0" max="100000000" step=".01"')+(isNonBoq(s)?field('customerRate'+i,'Rahati proposed customer price · '+e(s.ref),'number','min=".01" max="100000000" step=".01"'):'')).join('')+
+      c.snags.map((s,i)=>field('rate'+i,(isNonBoq(s)?'Rahati actual cost · ':'Supplier rate · ')+e(s.ref),'number','min="0" max="100000000" step=".01"')+(isNonBoq(s)?field('customerRate'+i,'Rahati proposed customer price · '+e(s.ref),'number','min="0" max="100000000" step=".01"'):'')).join('')+
       '<p id="rahatiTargetNotice" class="meta" role="status" aria-live="polite"></p>'+
       '<div id="rahatiPrintOptions"><label>Rahati quotation format<select name="rahatiTemplate"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
       button('previewRahati','Preview Rahati quotation')+'</div>','Record quotation revision');
