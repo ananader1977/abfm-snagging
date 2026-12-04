@@ -183,6 +183,26 @@ class CentralStorage {
     const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
     return {revision:Number(row.revision),state:await hydrate(this.pool,row.document)};
   }
+  async deleteCases(expected,caseIds,actor){
+    if(!Number.isSafeInteger(expected)||expected<0)throw new StorageError(400,'A valid revision is required.');
+    if(!Array.isArray(caseIds)||!caseIds.length||caseIds.length>100||caseIds.some(id=>typeof id!=='string'||!/^SG-[A-Z0-9-]{1,40}$/i.test(id))||new Set(caseIds).size!==caseIds.length)
+      throw new StorageError(400,'Select one or more valid case IDs.');
+    return withTransaction(this.pool,async db=>{
+      const {rows:[row]}=await db.query('SELECT revision, document FROM snagging_state WHERE singleton FOR UPDATE');
+      if(Number(row.revision)!==expected)throw new StorageError(409,'Another device saved changes. Reload the live records, then retry.');
+      const current=row.document||empty,ids=new Set(caseIds);
+      const removed=current.cases.filter(c=>ids.has(c.id));
+      if(removed.length!==ids.size)throw new StorageError(404,'One or more selected cases no longer exist. Reload the live records.');
+      const updated={...current,cases:current.cases.filter(c=>!ids.has(c.id))};
+      const remainingAttachments=attachmentIds(updated);
+      const revision=expected+1;
+      await db.query('UPDATE snagging_state SET revision=$1, document=$2::jsonb WHERE singleton',[revision,JSON.stringify(updated)]);
+      if(remainingAttachments.size)await db.query('DELETE FROM snagging_attachment WHERE NOT (digest=ANY($1::text[]))',[[...remainingAttachments]]);
+      else await db.query('DELETE FROM snagging_attachment');
+      await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,actor,'delete-cases',JSON.stringify({deletedCaseIds:caseIds})]);
+      return {revision,state:await hydrate(db,updated),deletedCaseIds:caseIds};
+    });
+  }
   async write(expected,incoming,actor,mode){
     if(!Number.isSafeInteger(expected)||expected<0)throw new StorageError(400,'A valid revision is required.');
     validateState(incoming);

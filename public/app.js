@@ -11,6 +11,7 @@ const storeKey = 'abfm-snagging-demo-1';
 const catalogKey='abfm-boq-rate-card-v1';
 let cases=[],catalog=null,selected,revision=null;
 let writePending=false,formEdited=false;
+const markedForDeletion=new Set();
 const log = (c, event) => c.history.unshift({event, time:new Date().toISOString()});
 const caseLabel=c=>[c.id,c.tenantName,c.building].filter(Boolean).join(' · ');
 const move = (c, step) => { c.step=step; log(c,steps[step]); };
@@ -1175,8 +1176,25 @@ function render() {
   const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
   search.oninput=render;
   const visible=cases.map((c,i)=>({c,i})).filter(({c})=>[caseLabel(c),c.quotationReference||''].join(' ').toLocaleLowerCase().includes(query));
-  $('cases').innerHTML=visible.length?visible.map(({c,i})=>'<button class="secondary" id="case'+i+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button>').join(''):'<p class="meta">No cases match this reference.</p>';
+  for(const id of [...markedForDeletion])if(!cases.some(c=>c.id===id))markedForDeletion.delete(id);
+  $('cases').innerHTML=visible.length?visible.map(({c,i})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button class="secondary" id="case'+i+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button></div>').join(''):'<p class="meta">No cases match this reference.</p>';
   for (const {c,i} of visible) $('case'+i).onclick=()=>{selected=c.id;render();};
+  document.querySelectorAll('.case-select input').forEach(box=>box.onchange=()=>{box.checked?markedForDeletion.add(box.value):markedForDeletion.delete(box.value);render();});
+  const deleteButton=$('deleteSelected');
+  deleteButton.hidden=markedForDeletion.size===0;
+  deleteButton.textContent='Delete selected ('+markedForDeletion.size+')';
+  deleteButton.onclick=async()=>{
+    const ids=[...markedForDeletion];
+    if(!ids.length)return;
+    if(!window.confirm('Permanently delete '+ids.length+' selected case(s), including their attached and generated documents? This cannot be undone.\\n\\n'+ids.join(', ')))return;
+    deleteButton.disabled=true;
+    try{
+      const result=await stateRequest('/api/delete-cases','PUT',{revision,caseIds:ids});
+      markedForDeletion.clear();acceptState(result);
+      $('syncStatus').textContent='Deleted '+ids.length+' case(s) and unreferenced attachments.';
+    }catch(error){$('syncStatus').textContent=error.message;}
+    finally{deleteButton.disabled=false;render();}
+  };
   $('new').onclick=()=>{search.value='';selected=undefined;render();};
   const catalog=activeBoq();
   $('new').disabled=false;

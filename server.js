@@ -258,6 +258,8 @@ async function stateApi(req,res,pathname,session){
     }));
     return respondJson(res,200,{revision,records});
   }
+  const deleteCasesWrite=pathname==='/api/delete-cases'&&req.method==='PUT';
+  if(deleteCasesWrite&&identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can delete cases.'});
   const supplierWrite=pathname==='/api/supplier-action'&&req.method==='PUT';
   const operationsWrite=pathname==='/api/operations-action'&&req.method==='PUT';
   const notificationWrite=pathname==='/api/notification-settings'&&req.method==='PUT';
@@ -271,7 +273,7 @@ async function stateApi(req,res,pathname,session){
     res.setHeader('Content-Disposition','attachment; filename="abfm-snagging-data.json"');
     return respondJson(res,200,await storage.get());
   }
-  const mode=pathname==='/api/migration'?'migration':pathname==='/api/state'?'save':supplierWrite?'supplier':operationsWrite?'operations-action':notificationWrite?'notification-settings':pathname==='/api/rahati-account'?'account':pathname==='/api/operations-account'?'operations-account':null;
+  const mode=pathname==='/api/migration'?'migration':pathname==='/api/state'?'save':deleteCasesWrite?'delete-cases':supplierWrite?'supplier':operationsWrite?'operations-action':notificationWrite?'notification-settings':pathname==='/api/rahati-account'?'account':pathname==='/api/operations-account'?'operations-account':null;
   if(!mode||req.method!=='PUT')return respondJson(res,404,{error:'Unknown storage operation.'});
   if(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])||
     req.headers['content-type']?.split(';')[0].trim()!=='application/json'){
@@ -418,6 +420,7 @@ async function stateApi(req,res,pathname,session){
     const notifications=await workflowEmails(previousState,state);
     return respondJson(res,200,{saved:true,revision:saved.revision,notifications});
   }
+  if(mode==='delete-cases')return respondJson(res,200,await storage.deleteCases(payload.revision,payload.caseIds,identity.username));
   if(mode==='save'){
     const {revision:currentRevision,state:previousState}=await storage.get();
     if(currentRevision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
