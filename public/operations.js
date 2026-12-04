@@ -87,6 +87,41 @@ function renderInspectionSnags(article,record){
   });
   article.append(section);
 }
+function renderRfqIssue(article,record){
+  if(record.step!==2)return;
+  const section=node('section');section.className='ops-rfq-issue';
+  section.append(node('h2','Issue RFQ to Rahati Bayti'));
+  section.append(node('p','Send the confirmed snag scope and available photos to Rahati Bayti for quotation.','meta'));
+  if(!Array.isArray(record.snags)||!record.snags.length){
+    section.append(node('p','At least one confirmed snag is required before an RFQ can be issued.','error'));
+    article.append(section);return;
+  }
+  const form=document.createElement('form');
+  const deadlineLabel=node('label');deadlineLabel.append(document.createTextNode('Quotation deadline'));
+  const deadline=document.createElement('input');deadline.type='date';deadline.name='deadline';deadlineLabel.append(deadline);form.append(deadlineLabel);
+  const instructionsLabel=node('label');instructionsLabel.append(document.createTextNode('Site instructions for Rahati Bayti'));
+  const instructions=document.createElement('textarea');instructions.name='instructions';instructions.maxLength=2000;instructions.rows=3;
+  instructionsLabel.append(instructions);form.append(instructionsLabel);
+  const send=node('button','Share snagging and issue RFQ to Rahati Bayti');send.type='submit';form.append(send);
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();send.disabled=true;
+    try{
+      const fields=Object.fromEntries(new FormData(form));
+      const response=await fetch('/api/operations-action',{method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'issue-rfq',caseId:record.id,revision,fields})});
+      const body=await response.json().catch(()=>null);
+      if(!response.ok)throw Error(body?.error||'The server did not confirm RFQ issuance.');
+      await load();
+      const email=body.notifications?.find(item=>item.event==='rfq-issued');
+      $('syncStatus').textContent=email?.status==='sent'
+        ?'RFQ issued to Rahati Bayti and notification sent.'
+        :email?.status==='missing-recipient'
+          ?'RFQ issued, but the Rahati notification address is not configured.'
+          :'RFQ issued to Rahati Bayti. The case is now at RFQ Issued.';
+    }catch(error){$('syncStatus').textContent=error.message;send.disabled=false;}
+  });
+  section.append(form);article.append(section);
+}
 function render(){
   const list=$('cases');
   list.replaceChildren();
@@ -202,6 +237,7 @@ function render(){
     workflow.append(item);
   });
   article.append(workflow);
+  renderRfqIssue(article,record);
   article.append(node('p','Rahati quotations are view-only for Operations.'));
   const editSection=node('section');
   editSection.append(node('h2','Case information'));

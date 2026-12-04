@@ -275,7 +275,7 @@ async function stateApi(req,res,pathname,session){
   const notificationWrite=pathname==='/api/notification-settings'&&req.method==='PUT';
   if(identity.role==='operations'){
     if(req.method==='GET'&&pathname==='/api/state'){const result=await storage.get();return respondJson(res,200,{...result,state:{...result.state,cases:result.state.cases.filter(record=>record.step!==3&&record.step!==9)}});}
-    if(!operationsWrite)return respondJson(res,403,{error:'Operations can only request quotation resubmission during CS Approval.'});
+    if(!operationsWrite)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
   }
   if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite)return respondJson(res,403,{error:'This operation requires an ABFM account.'});
   if(req.method==='GET'&&pathname==='/api/state')return respondJson(res,200,await storage.get());
@@ -337,8 +337,8 @@ async function stateApi(req,res,pathname,session){
     return respondJson(res,200,{username:account});
   }
   if(mode==='operations-action'){
-    if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information or request quotation resubmission.'});
-    if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation','confirm-inspection','confirm-no-work'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
+    if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information, confirm inspections, or issue RFQs.'});
+    if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation','confirm-inspection','confirm-no-work','issue-rfq'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
     const {revision,state}=await storage.get();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     if(payload.action==='register-case'){
@@ -357,6 +357,39 @@ async function stateApi(req,res,pathname,session){
     }
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Case not found.'});
+    if(payload.action==='issue-rfq'){
+      if(record.step!==2)return respondJson(res,409,{error:'RFQs can only be issued from Snags Confirmed.'});
+      if(!Array.isArray(record.snags)||!record.snags.length)return respondJson(res,400,{error:'Add at least one confirmed snag before issuing an RFQ.'});
+      const fields=payload.fields&&typeof payload.fields==='object'&&!Array.isArray(payload.fields)?payload.fields:{};
+      const deadline=typeof fields.deadline==='string'?fields.deadline.trim():'';
+      const instructions=typeof fields.instructions==='string'?fields.instructions.trim():'';
+      if(Object.keys(fields).some(key=>!['deadline','instructions'].includes(key))||
+        (deadline&&!/^\d{4}-\d{2}-\d{2}$/.test(deadline))||instructions.length>2000){
+        return respondJson(res,400,{error:'Enter a valid quotation deadline and site instructions.'});
+      }
+      const pricing=[];
+      for(const snag of record.snags){
+        if(snag.source==='Non-BOQ'||String(snag.ref||'').startsWith('NBOQ-'))continue;
+        const line=(state.catalog||[]).find(item=>item.ref===snag.ref);
+        if(!line)return respondJson(res,400,{error:snag.ref+' is not in the current BOQ. Reimport the latest BOQ or reselect this snag before RFQ.'});
+        if(!Number.isFinite(line.budget)||!Number.isFinite(line.rate)){
+          return respondJson(res,400,{error:snag.ref+' has no numeric Vendor Budget or ABFM BOQ Price in the current BOQ. Check the workbook row and reimport it.'});
+        }
+        pricing.push({snag,line});
+      }
+      const previousState=structuredClone(state);
+      for(const {snag,line} of pricing){
+        snag.budget=line.budget;snag.rate=line.rate;
+        if(line.serial)snag.serial=line.serial;
+      }
+      record.published=true;
+      record.rfq={deadline,instructions};
+      record.step=3;
+      record.history.unshift({event:'Operations issued RFQ to Rahati Bayti',time:new Date().toISOString()});
+      const saved=await storage.write(revision,state,identity.username,mode);
+      const notifications=await workflowEmails(previousState,state);
+      return respondJson(res,200,{saved:true,revision:saved.revision,notifications});
+    }
     if(payload.action==='confirm-inspection'||payload.action==='confirm-no-work'){
       if(record.step!==1)return respondJson(res,409,{error:'Only an Inspection Assigned case can be confirmed by Operations.'});
       if(payload.action==='confirm-inspection'&&!record.snags.length)return respondJson(res,400,{error:'Add at least one confirmed snag before moving to Snags Confirmed.'});
