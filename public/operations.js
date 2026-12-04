@@ -290,19 +290,21 @@ function render(){
   detail.append(article);
 }
 $('newRequest').addEventListener('click',()=>{creatingRequest=true;selected=null;$('caseSearch').value='';render();});
-async function load(){
+async function load(manual=false){
   const status=$('syncStatus');
   $('refresh').disabled=true;
   try{
     const result=await request('/api/state');
     state=result.state;revision=result.revision;
     if(!creatingRequest&&(!selected||!state.cases.some(item=>item.id===selected)))selected=state.cases[0]?.id||null;
-    status.textContent='Connected to the live database. Read-only Rahati quotations refresh automatically.';
+    status.textContent=manual
+      ?'Refresh complete · '+new Intl.DateTimeFormat('en-AE',{timeZone:'Asia/Dubai',hour:'2-digit',minute:'2-digit'}).format(new Date())+' Dubai time. Live records are current.'
+      :'Connected to the live database. Read-only Rahati quotations refresh automatically.';
     render();
   }catch(error){status.textContent=error.message;}
   finally{$('refresh').disabled=false;}
 }
-$('refresh').addEventListener('click',load);
+$('refresh').addEventListener('click',()=>load(true));
 if(globalThis.brand?.abfm)$('abfm').src=globalThis.brand.abfm;
 load();
 setInterval(()=>{if(!document.hidden&&!creatingRequest)load();},15000);
