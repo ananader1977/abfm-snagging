@@ -174,11 +174,39 @@ if (!password || password.length < 16) {
 const hash = input => createHash('sha256').update(input).digest();
 const expectedUser = hash(username);
 const expectedPassword = hash(password);
-const sessions = new Map();
-const sessionSeconds = 8 * 60 * 60;
+const sessionSeconds = 30 * 24 * 60 * 60;
+const sessionTokenHash=token=>hash(token).toString('hex');
+async function storeSession(token,identity){
+  await pool.query(`INSERT INTO snagging_session(token_hash,username,role,legacy,credential_version,expires_at)
+    VALUES($1,$2,$3,$4,$5,now()+($6 * interval '1 second'))`,
+    [sessionTokenHash(token),identity.username,identity.role,Boolean(identity.legacy),identity.credentialVersion,sessionSeconds]);
+}
+async function removeSession(token){
+  if(token)await pool.query('DELETE FROM snagging_session WHERE token_hash=$1',[sessionTokenHash(token)]);
+}
+async function removeUserSessions(account){
+  await pool.query('DELETE FROM snagging_session WHERE username=$1',[account]);
+}
+async function loadSession(token){
+  if(!token)return null;
+  const {rows:[stored]}=await pool.query(`SELECT username,role,legacy,credential_version
+    FROM snagging_session WHERE token_hash=$1 AND expires_at>now()`,[sessionTokenHash(token)]);
+  if(!stored)return null;
+  if(stored.legacy){
+    if(stored.username!==username||stored.role!=='abfm'||stored.credential_version!==expectedPassword.toString('hex')){
+      await removeSession(token);return null;
+    }
+    return {username:stored.username,role:stored.role,legacy:true,credentialVersion:stored.credential_version};
+  }
+  const {rows:[account]}=await pool.query('SELECT username,role,password_digest FROM snagging_user WHERE username=$1 AND enabled',[stored.username]);
+  if(!account||account.role==='client'||account.role!==stored.role||account.password_digest!==stored.credential_version){
+    await removeSession(token);return null;
+  }
+  return {username:stored.username,role:stored.role,legacy:false,credentialVersion:stored.credential_version};
+}
 const cleanup = setInterval(() => {
-  for (const [token, session] of sessions) if (session.expiry <= Date.now()) sessions.delete(token);
-}, 60_000);
+  pool.query('DELETE FROM snagging_session WHERE expires_at<=now()').catch(()=>{});
+}, 60 * 60 * 1000);
 cleanup.unref();
 
 function sessionCookie(req, token, maxAge) {
@@ -211,14 +239,14 @@ async function login(req, res) {
   let identity;
   if(userMatches){
     if(!passwordMatches)return signIn(res,true);
-    identity={username,role:'abfm',legacy:true};
+    identity={username,role:'abfm',legacy:true,credentialVersion:expectedPassword.toString('hex')};
   }else{
     const {rows:[account]}=await pool.query('SELECT username,role,password_digest FROM snagging_user WHERE username=$1 AND enabled',[form.get('username')]);
     if(!account||account.role==='client'||!await verifyPassword(form.get('password')||'',account.password_digest))return signIn(res,true);
-    identity={username:account.username,role:account.role,legacy:false};
+    identity={username:account.username,role:account.role,legacy:false,credentialVersion:account.password_digest};
   }
   const token = randomBytes(32).toString('hex');
-  sessions.set(token,{...identity,expiry:Date.now()+sessionSeconds*1000});
+  await storeSession(token,identity);
   res.writeHead(303, {Location:'/', 'Set-Cookie':sessionCookie(req, token, sessionSeconds)});
   res.end();
 }
@@ -333,7 +361,7 @@ async function stateApi(req,res,pathname,session){
       SELECT $3,username,$6 FROM change
     `,[account,digest,identity.username,role,supplier,isOperations?'Operations account password configured':'Rahati account password configured']);
     if(!result.rowCount)return respondJson(res,409,{error:'That username is assigned to another role.'});
-    for(const [key,value] of sessions)if(value.username===account)sessions.delete(key);
+    await removeUserSessions(account);
     return respondJson(res,200,{username:account});
   }
   if(mode==='operations-action'){
@@ -499,13 +527,12 @@ async function stateApi(req,res,pathname,session){
   }
   return respondJson(res,200,await storage.write(payload.revision,payload.state,identity.username,mode));
 }
-const server = http.createServer((req, res) => {
+async function handleRequest(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const pathname = req.url.split('?')[0];
   const token = /(?:^|;\s*)snagging_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
-  const storedSession=sessions.get(token);
-  const session=storedSession?.expiry>Date.now()?storedSession:null;
+  const session=await loadSession(token);
   if(pathname.startsWith('/api/')){
     return stateApi(req,res,pathname,session).catch(error=>{
       if(error instanceof StorageError)return respondJson(res,error.status,{error:error.message});
@@ -519,7 +546,7 @@ const server = http.createServer((req, res) => {
       return res.end();
     }
     if (pathname === '/login') return login(req, res).catch(() => res.destroy());
-    sessions.delete(token);
+    await removeSession(token);
     res.writeHead(303, {Location:'/login', 'Set-Cookie':sessionCookie(req, '', 0)});
     return res.end();
   }
@@ -570,12 +597,41 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, {'Content-Type': type});
     res.end(req.method === 'HEAD' ? undefined : data);
   });
+}
+
+const server = http.createServer((req,res)=>{
+  handleRequest(req,res).catch(error=>{
+    if(res.headersSent)return res.destroy();
+    console.error('Request handling failed',error.code||error.name);
+    if(req.url.startsWith('/api/'))return respondJson(res,503,{error:'The server could not verify your session. Please retry.'});
+    res.writeHead(503);
+    res.end('The server could not verify your session. Please retry.');
+  });
 });
 const host = process.env.HOST || '127.0.0.1';
 const port = Number(process.env.PORT ?? 3000);
 (async()=>{
   if(staging)await pool.query('CREATE SCHEMA IF NOT EXISTS '+schema);
   await storage.initialize();
+  await pool.query(`CREATE TABLE IF NOT EXISTS snagging_session (
+    token_hash text PRIMARY KEY CHECK(token_hash ~ '^[a-f0-9]{64}Object.fromEntries(Array.from({length:73},(_,i)=>['New BOQ - '+(i+1),'Signed BOQ - '+(i+364)]));
+  const migration=await storage.migrateBoqReferences(referenceMap);
+  if(migration.itemCount||migration.catalogCount)console.log('BOQ reference migration applied',JSON.stringify(migration));
+})().then(()=>{
+  server.listen(port,host,()=>console.log('ABFM Snagging server listening on port '+server.address().port));
+}).catch(error=>{
+  console.error('Unable to initialize PostgreSQL storage',error.code||error.name);
+  pool.end().finally(()=>{process.exitCode=1;});
+});
+),
+    username text NOT NULL,
+    role text NOT NULL,
+    legacy boolean NOT NULL DEFAULT false,
+    credential_version text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS snagging_session_expiry_idx ON snagging_session(expires_at)');
   const referenceMap=Object.fromEntries(Array.from({length:73},(_,i)=>['New BOQ - '+(i+1),'Signed BOQ - '+(i+364)]));
   const migration=await storage.migrateBoqReferences(referenceMap);
   if(migration.itemCount||migration.catalogCount)console.log('BOQ reference migration applied',JSON.stringify(migration));
