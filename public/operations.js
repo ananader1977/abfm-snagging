@@ -20,6 +20,82 @@ async function submitOperationAction(record,action,index,fields){
   await load();
   $('syncStatus').textContent=body.stageConfirmed?'Inspection confirmed. Case moved to Snags Confirmed.':body.noWorkConfirmed?'Inspection published. No reinstatement work is required.':body.unchanged?'No snag changes to save.':'Snag item saved to the live database.';
 }
+async function readOperationPhoto(file){
+  if(!file?.size)throw Error('Choose a before photo to replace the saved photo.');
+  const supported=/^image\/(jpeg|png|webp)$/i.test(file.type)||(!file.type&&/\.(jpe?g|png|webp)$/i.test(file.name));
+  if(!supported)throw Error('Choose a JPEG, PNG or WebP photo.');
+  const readData=file=>new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Unable to read the photo.'));reader.readAsDataURL(file);
+  });
+  if(file.size<=500000)return readData(file);
+  if(file.size>25000000)throw Error('Choose a photo smaller than 25 MB.');
+  const data=await readData(file),image=new Image();image.src=data;
+  try{await image.decode();}catch{throw Error('This photo could not be opened. Choose another JPEG, PNG or WebP.');}
+  const scale=Math.min(1,1440/Math.max(image.naturalWidth,image.naturalHeight));
+  const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+  const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
+  for(const quality of [.78,.6,.4]){const encoded=canvas.toDataURL('image/jpeg',quality);if(encoded.length<=667000)return encoded;}
+  throw Error('This photo could not be compressed. Choose a smaller image.');
+}
+function renderConfirmedSnags(article,record){
+  if(record.step!==2)return;
+  const section=node('section');section.className='confirmed-snag-editor';
+  const items=Array.isArray(record.snags)?record.snags:[];
+  if(!items.length){
+    section.append(node('p','No snag points remain. Record that no reinstatement is required to close this case.'));
+    const noWork=node('button','Confirm no reinstatement required');noWork.type='button';
+    noWork.addEventListener('click',async()=>{noWork.disabled=true;try{await submitOperationAction(record,'confirm-no-work');}catch(error){$('syncStatus').textContent=error.message;noWork.disabled=false;}});
+    section.append(noWork);article.append(section);return;
+  }
+  section.append(node('h3','Review confirmed snag points'));
+  section.append(node('p','Edit or remove points using the client feedback before sending the RFQ. BOQ references and approved rates stay linked to the selected item.','meta'));
+  items.forEach((snag,index)=>{
+    const form=document.createElement('form');form.className='confirmed-snag-item';
+    form.append(node('h4',(snag.ref||'Snag '+(index+1))+' · '+(snag.source==='Non-BOQ'?'Non-BOQ':'BOQ')));
+    const add=(name,label,value,type='text')=>{
+      const wrapper=node('label');wrapper.append(document.createTextNode(label));
+      let control;
+      if(name==='notes'){control=document.createElement('textarea');control.value=value||'';control.maxLength=5000;}
+      else{control=document.createElement('input');control.type=type;control.value=value??'';control.maxLength=name==='qty'?20:5000;if(name==='qty'){control.min='.01';control.step='.01';control.required=true;}}
+      control.name=name;if(name==='description'||name==='unit')control.required=true;
+      wrapper.append(control);form.append(wrapper);
+    };
+    add('description','Scope / work description',snag.description);
+    add('qty','Qty',snag.qty,'number');
+    add('unit','Unit',snag.unit);
+    add('notes','Observation / recommended work',snag.notes);
+    if(snag.before)form.append(node('p','A before photo is saved. Select a file only to replace it.','meta'));
+    const photoOptions=node('div');photoOptions.className='photo-input-options';
+    for(const [name,label,capture] of [['before','Replace before photo',false],['beforeCamera','Replace before photo',true]]){
+      const wrapper=node('label');wrapper.append(document.createTextNode(label+(capture?' · Take photo':' · Upload from device')));
+      const input=document.createElement('input');input.type='file';input.name=name;input.accept='image/jpeg,image/png,image/webp';if(capture)input.setAttribute('capture','environment');
+      wrapper.append(input);photoOptions.append(wrapper);
+    }
+    form.append(photoOptions);
+    const actions=node('div');actions.className='snag-edit-actions';
+    const save=node('button','Save snag changes');save.type='submit';
+    const remove=node('button','Delete snag point','secondary');remove.type='button';
+    actions.append(save,remove);form.append(actions);section.append(form);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();save.disabled=true;
+      try{
+        const values=Object.fromEntries(new FormData(form));
+        const photo=values.beforeCamera?.size?values.beforeCamera:values.before;
+        delete values.beforeCamera;delete values.before;
+        if(photo?.size)values.before=await readOperationPhoto(photo);
+        values.qty=Number(values.qty);
+        await submitOperationAction(record,'edit-snag',index,values);
+      }catch(error){$('syncStatus').textContent=error.message;save.disabled=false;}
+    });
+    remove.addEventListener('click',async()=>{
+      if(!window.confirm('Delete '+(snag.ref||'this snag point')+' from the confirmed snag list?'))return;
+      remove.disabled=true;
+      try{await submitOperationAction(record,'delete-snag',index);}
+      catch(error){$('syncStatus').textContent=error.message;remove.disabled=false;}
+    });
+  });
+  article.append(section);
+}
 function renderInspectionSnags(article,record){
   if(record.step!==1)return;
   const section=node('section');section.className='ops-inspection-snags';
@@ -88,14 +164,10 @@ function renderInspectionSnags(article,record){
   article.append(section);
 }
 function renderRfqIssue(article,record){
-  if(record.step!==2)return;
+  if(record.step!==2||!Array.isArray(record.snags)||!record.snags.length)return;
   const section=node('section');section.className='ops-rfq-issue';
   section.append(node('h2','Issue RFQ to Rahati Bayti'));
   section.append(node('p','Send the confirmed snag scope and available photos to Rahati Bayti for quotation.','meta'));
-  if(!Array.isArray(record.snags)||!record.snags.length){
-    section.append(node('p','At least one confirmed snag is required before an RFQ can be issued.','error'));
-    article.append(section);return;
-  }
   const form=document.createElement('form');
   const deadlineLabel=node('label');deadlineLabel.append(document.createTextNode('Quotation deadline'));
   const deadline=document.createElement('input');deadline.type='date';deadline.name='deadline';deadlineLabel.append(deadline);form.append(deadlineLabel);
@@ -224,21 +296,28 @@ function render(){
   }
   const article=node('article');
   article.append(node('h1',record.site||'Snagging case'));
-  article.append(node('p',record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(record.client||'')+' · '+(stages[record.step]||'Unknown stage'),'meta'));
+  const caseSummary=node('p',[record.id,record.tenantName,record.building,record.client,record.contact].filter(Boolean).join(' · '),'meta');
+  article.append(caseSummary);
+  if(record.step===2){
+    if(record.quotationReference)article.append(node('p','Quotation reference '+record.quotationReference,'meta'));
+    article.append(node('p',record.request||'—'));
+    article.append(node('p','CAFM '+(record.inspection||'—')+' / '+(record.reinstatement||'—'),'meta'));
+  }
   const adminReturn=String(record.history?.[0]?.event||'').match(/^Administrator returned case to (.+?) · /);
   if(adminReturn)article.append(node('p','Admin returned this case to '+adminReturn[1]+'. Continue the normal work for this stage using the controls below.','status'));
   article.append(node('h2','Workflow stages'));
   const workflow=node('ol');
   workflow.className='steps';
   stages.forEach((label,index)=>{
-    if(index===3||index===9)return;
     const item=node('li',label);
     if(index===record.step)item.setAttribute('aria-current','step');
     workflow.append(item);
   });
   article.append(workflow);
+  article.append(node('h2',stages[record.step]||'Unknown stage'));
+  renderConfirmedSnags(article,record);
   renderRfqIssue(article,record);
-  article.append(node('p','Rahati quotations are view-only for Operations.'));
+  if(record.step!==2)article.append(node('p','Rahati quotations are view-only for Operations.'));
   const editSection=node('section');
   editSection.append(node('h2','Case information'));
   editSection.append(node('p','Update the client, property, tenant and task details. Quotation rates and vendor submissions remain read-only.'));
@@ -281,7 +360,11 @@ function render(){
     }
   });
   editSection.append(editForm);
-  article.append(editSection);
+  if(record.step===2){
+    const editDetails=document.createElement('details');
+    editDetails.append(node('summary','Edit case information'),editSection);
+    article.insertBefore(editDetails,article.children[1]||null);
+  }else article.append(editSection);
   renderInspectionSnags(article,record);
   const quotations=rahatiQuotations(record);
   if(!quotations.length){

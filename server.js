@@ -391,7 +391,8 @@ async function stateApi(req,res,pathname,session){
       return respondJson(res,200,{saved:true,revision:saved.revision,notifications});
     }
     if(payload.action==='confirm-inspection'||payload.action==='confirm-no-work'){
-      if(record.step!==1)return respondJson(res,409,{error:'Only an Inspection Assigned case can be confirmed by Operations.'});
+      if(payload.action==='confirm-inspection'&&record.step!==1)return respondJson(res,409,{error:'Inspection confirmation is only available during Inspection Assigned.'});
+      if(payload.action==='confirm-no-work'&&record.step!==1&&record.step!==2)return respondJson(res,409,{error:'No-work confirmation is only available during Inspection Assigned or Snags Confirmed.'});
       if(payload.action==='confirm-inspection'&&!record.snags.length)return respondJson(res,400,{error:'Add at least one confirmed snag before moving to Snags Confirmed.'});
       if(payload.action==='confirm-no-work'&&record.snags.length)return respondJson(res,400,{error:'This case still has snag items. Confirm those items or resolve them before selecting no reinstatement work.'});
       record.published=true;
@@ -408,29 +409,37 @@ async function stateApi(req,res,pathname,session){
       return respondJson(res,200,{saved:true,revision:saved.revision,stageConfirmed:payload.action==='confirm-inspection',noWorkConfirmed:payload.action==='confirm-no-work'});
     }
     if(payload.action==='edit-snag'||payload.action==='delete-snag'){
-      if(record.step!==1)return respondJson(res,409,{error:'Snag items can only be edited or deleted during Inspection Assigned.'});
+      if(record.step!==1&&record.step!==2)return respondJson(res,409,{error:'Snag items can only be edited or deleted during Inspection Assigned or Snags Confirmed.'});
       const index=payload.index;
       if(!Number.isInteger(index)||index<0||index>=record.snags.length)return respondJson(res,404,{error:'Snag item not found.'});
       const snag=record.snags[index];
       if(payload.action==='delete-snag'){
         record.snags.splice(index,1);
-        record.history.unshift({event:'Operations deleted snag item '+String(snag.ref||index+1)+' during Inspection Assigned',time:new Date().toISOString()});
+        record.history.unshift({event:'Operations deleted '+(record.step===2?'confirmed ':'')+'snag item '+String(snag.ref||index+1)+' during '+(record.step===2?'Snags Confirmed':'Inspection Assigned'),time:new Date().toISOString()});
+        if(record.step===2&&record.bids.length){const refs=record.bids.map(bid=>bid.reference).filter(Boolean);record.bids=[];delete record.award;delete record.awardedBid;delete record.quoteResubmissionRequested;record.history[0].event+=' · prior quotations cleared ('+refs.join(', ')+')';}
       }else{
         const fields=payload.fields&&typeof payload.fields==='object'&&!Array.isArray(payload.fields)?payload.fields:{};
         const description=typeof fields.description==='string'?fields.description.trim():'';
         const unit=typeof fields.unit==='string'?fields.unit.trim():'';
         const notes=typeof fields.notes==='string'?fields.notes.trim():'';
         const qty=fields.qty;
-        if(Object.keys(fields).some(key=>!['description','unit','notes','qty'].includes(key))||
+        const allowedFields=record.step===2?['description','unit','notes','qty','before']:['description','unit','notes','qty'];
+        if(Object.keys(fields).some(key=>!allowedFields.includes(key))||
           !description||description.length>5000||!unit||unit.length>100||
           typeof notes!=='string'||notes.length>5000||
-          !Number.isFinite(qty)||qty<=0||qty>1e8||Math.round(qty*100)/100!==qty){
-          return respondJson(res,400,{error:'Enter a valid scope, quantity, and unit.'});
+          !Number.isFinite(qty)||qty<=0||qty>1e8||Math.round(qty*100)/100!==qty||
+          (Object.hasOwn(fields,'before')&&(typeof fields.before!=='string'||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(fields.before)))){
+          return respondJson(res,400,{error:'Enter a valid scope, quantity, unit, and optional before photo.'});
         }
-        const changed=['description','qty','unit','notes'].filter(key=>String(snag[key]??'')!==String({description,qty,unit,notes}[key]));
+        const updates={description,qty,unit,notes};
+        if(Object.hasOwn(fields,'before'))updates.before=fields.before;
+        const changed=Object.keys(updates).filter(key=>String(snag[key]??'')!==String(updates[key]));
         if(!changed.length)return respondJson(res,200,{saved:true,unchanged:true,revision});
-        Object.assign(snag,{description,qty,unit,notes});
-        record.history.unshift({event:'Operations edited snag item '+String(snag.ref||index+1)+' · '+changed.join(', '),time:new Date().toISOString()});
+        Object.assign(snag,updates);
+        const oldQuoteRefs=record.step===2?record.bids.map(bid=>bid.reference).filter(Boolean):[];
+        if(oldQuoteRefs.length){record.bids=[];delete record.award;delete record.awardedBid;delete record.quoteResubmissionRequested;}
+        const stageName=record.step===2?'Snags Confirmed':'Inspection Assigned';
+        record.history.unshift({event:'Operations edited '+(record.step===2?'confirmed ':'')+'snag item '+String(snag.ref||index+1)+' · '+changed.join(', ')+(oldQuoteRefs.length?' before RFQ; prior quotations cleared ('+oldQuoteRefs.join(', ')+')':'')+' · '+stageName,time:new Date().toISOString()});
       }
       const saved=await storage.write(revision,state,identity.username,mode);
       return respondJson(res,200,{saved:true,revision:saved.revision});
