@@ -1,4 +1,4 @@
-:root{font:16px system-ui;color:#292c39;background:#f4f4f6;--accent:#b43a00}*{box-sizing:border-box}body{margin:0}header{display:flex;align-items:center;gap:14px;background:#313342;color:white;padding:12px clamp(16px,4vw,56px);border-bottom:4px solid #ff5900}header img{width:54px;border-radius:8px}small{display:block;color:#dedfe6}.demo{margin-left:auto;font-size:.83rem}main{display:grid;grid-template-columns:240px 1fr;gap:24px;width:min(1220px,96%);margin:28px auto}aside,article{background:white;border:1px solid #e0e1e6;border-radius:12px;padding:22px}aside{align-self:start}h1,h2,h3{margin-top:0}button,input,select,textarea{font:inherit}button{background:var(--accent);color:white;border:0;padding:9px 14px;border-radius:7px;cursor:pointer}button.secondary{background:#eeeff2;color:#292c39}aside button{width:100%;margin-bottom:8px;text-align:left}.meta{color:#505565}.status{display:inline-block;background:#ffeadf;color:#743000;padding:5px 9px;border-radius:7px}.steps{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}.steps li{font-size:.8rem;background:#eef0f3;padding:4px 8px;border-radius:6px}.steps [aria-current]{background:#343747;color:white}form{display:grid;gap:12px;margin:16px 0}label{display:grid;gap:5px}input,select,textarea{width:100%;padding:8px;border:1px solid #b7bac5;border-radius:6px;background:white;color:inherit}form button{justify-self:start}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{text-align:left;padding:9px;border-bottom:1px solid #e1e2e8;vertical-align:top}figure{margin:5px 0}figure img{max-width:120px;max-height:95px}.supplier{border-left:4px solid #008488;padding-left:12px;color:#111067}.supplier img{width:180px;display:block}.error{color:#a0221b}details{margin:14px 0}dialog{border:1px solid #aaa;border-radius:10px;max-width:min(96vw,900px);width:900px}dialog::backdrop{background:#0008}.wide{overflow:auto}@media(max-width:780px){main{grid-template-columns:1fr}.demo{max-width:130px}article,aside{padding:14px}}@media print{body>header,main,dialog button{display:none}dialog[open]{display:block;position:static;border:0;width:100%;max-width:none}dialog::backdrop{display:none}}
+:root{font:16px system-ui;color:#292c39;background:#f4f4f6;--accent:#b43a00}*{box-sizing:border-box}body{margin:0}header{display:flex;align-items:center;gap:14px;background:#313342;color:white;padding:12px clamp(16px,4vw,56px);border-bottom:4px solid #ff5900}header img{width:54px;border-radius:8px}small{display:block;color:#dedfe6}.demo{margin-left:auto;font-size:.83rem}main{display:grid;grid-template-columns:240px 1fr;gap:24px;width:min(1220px,96%);margin:28px auto}aside,article{background:white;border:1px solid #e0e1e6;border-radius:12px;padding:22px}aside{align-self:start}h1,h2,h3{margin-top:0}button,input,select,textarea{font:inherit}button{background:var(--accent);color:white;border:0;padding:9px 14px;border-radius:7px;cursor:pointer}button.secondary{background:#eeeff2;color:#292c39}aside button{width:100%;margin-bottom:8px;text-align:left}.meta{color:#505565}.status{display:inline-block;background:#ffeadf;color:#743000;padding:5px 9px;border-radius:7px}.steps{display:flex;flex-wrap:wrap;gap:6px;padding:0;list-style:none}.steps li{font-size:1rem;line-height:1.35;background:#eef0f3;padding:6px 10px;border-radius:6px}.steps [aria-current]{background:#343747;color:white}form{display:grid;gap:12px;margin:16px 0}label{display:grid;gap:5px}input,select,textarea{width:100%;padding:8px;border:1px solid #b7bac5;border-radius:6px;background:white;color:inherit}form button{justify-self:start}table{width:100%;border-collapse:collapse;margin:12px 0}td,th{text-align:left;padding:9px;border-bottom:1px solid #e1e2e8;vertical-align:top}figure{margin:5px 0}figure img{max-width:120px;max-height:95px}.supplier{border-left:4px solid #008488;padding-left:12px;color:#111067}.supplier img{width:180px;display:block}.error{color:#a0221b}details{margin:14px 0}dialog{border:1px solid #aaa;border-radius:10px;max-width:min(96vw,900px);width:900px}dialog::backdrop{background:#0008}.wide{overflow:auto}@media(max-width:780px){main{grid-template-columns:1fr}.demo{max-width:130px}article,aside{padding:14px}}@media print{body>header,main,dialog button{display:none}dialog[open]{display:block;position:static;border:0;width:100%;max-width:none}dialog::backdrop{display:none}}
 /* End of Lease Inspection Report */
 .inspection-dialog{width:min(1100px,96vw);max-width:96vw;max-height:92vh}
 .inspection-sheet{font:14px Arial,sans-serif;color:#000;padding:16px 0}
@@ -318,11 +318,11 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 }
 
 /* Matching controls in the Inspection Assigned snag rows */
-.assigned-snag-actions{display:grid;grid-template-columns:84px;gap:6px;min-width:84px}
-.assigned-snag-actions button,.ops-snag-actions button{box-sizing:border-box;width:84px;min-width:84px;height:40px;min-height:40px;padding:8px 10px;margin:0;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.assigned-snag-actions{display:grid;grid-template-columns:minmax(7rem,1fr);gap:6px}
+.assigned-snag-actions button,.ops-snag-actions button{margin:0}
 .case-report-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.case-report-actions button{margin:0}
 .operation-form-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.operation-form-actions button{width:auto;min-width:110px}
+
 
 
 /* Case search and pagination */
@@ -348,7 +348,7 @@ body:is(.admin-page,.operations-page,.supplier-page) .case-browser{
   align-items:end;
   gap:10px;
 }
-.case-browser-controls>button{min-height:42px;margin:0;white-space:nowrap}
+.case-browser-controls>button{margin:0}
 .case-browser-controls label{font-size:.9rem}
 .case-browser-controls input,.case-browser-controls select{min-height:42px}
 .case-sync-status{margin:9px 0 0;font-size:.9rem}
@@ -420,14 +420,6 @@ body.admin-page #detail{min-width:0}
   .case-browser-header h2{margin-bottom:8px;font-size:1.25rem}
   .case-browser-controls label{grid-column:1/-1;min-width:0;gap:3px}
   .case-browser-controls :is(input,select){min-height:44px;font-size:1rem}
-  .case-browser-controls>button{
-    min-height:44px;
-    min-width:0;
-    padding:6px 8px;
-    font-size:.875rem;
-    line-height:1.2;
-    white-space:normal;
-  }
   .case-browser-controls>#supplierRefresh,
   .case-browser-controls>#deleteSelected{grid-column:1/-1}
   .case-browser-controls>#supplierRefresh{width:auto;justify-self:start}
@@ -444,13 +436,12 @@ body.admin-page #detail{min-width:0}
   :is(#cases .case-row button.secondary,.case-grid button.case-card){
     min-height:48px;
     padding:7px 9px;
-    font-size:.875rem;
+    font-size:1rem;
     line-height:1.3;
   }
 
   .case-pagination{justify-content:space-between;gap:4px 8px;margin-top:6px}
   .case-page-summary{font-size:.8125rem}
-  .case-pagination button{min-height:44px;padding:6px 12px}
   .admin-tools{margin-top:8px;padding-top:6px}
 
   main>section>article h1{font-size:1.5rem}
@@ -461,15 +452,8 @@ body.admin-page #detail{min-width:0}
     display:grid;
     grid-template-columns:minmax(0,1fr);
   }
-  main>section>article :is(.case-report-actions,.operation-form-actions,.snag-edit-actions,.assigned-snag-actions) button{
-    width:100%;
-    min-height:44px;
-    height:auto;
-    white-space:normal;
-  }
   main>section>article :is(input,select,textarea){font-size:1rem}
   main>section>article :is(form,fieldset) > :is(label,button){min-width:0}
-  main>section>article :is(form,fieldset)>button[type="submit"]{min-height:44px}
   main>section>article :is(.ops-snag-edit-form,.snag-edit-inline-fields,.supplier-quotation-terms){
     grid-template-columns:minmax(0,1fr);
   }
@@ -503,11 +487,6 @@ body.admin-page #detail{min-width:0}
     font-size:.7rem;
   }
   body:is(.admin-page,.operations-page,.supplier-page)>header .demo:empty{display:none}
-  body:is(.admin-page,.operations-page,.supplier-page)>header button{
-    min-height:44px;
-    padding:6px 10px;
-    font-size:.8125rem;
-  }
 }
 
 /* Keep one set of values and controls in both table layouts. */
@@ -553,4 +532,49 @@ body.admin-page #detail{min-width:0}
   }
   .case-data .supplier-rate-field{margin:6px 0}
   .case-data .supplier-rate-field input{min-height:44px}
+}
+
+/* Shared action sizes for Admin, Operations, and Rahati. Case cards can grow with their text. */
+@media screen{
+  :is(.admin-page,.operations-page,.supplier-page) button:not([data-case-id]){
+    min-block-size:44px;
+    min-inline-size:7rem;
+    max-inline-size:100%;
+    padding:8px 12px;
+    font-size:1rem;
+    line-height:1.25;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+
+  :is(.admin-page,.operations-page,.supplier-page) :is(.case-pagination,.assigned-snag-actions,.ops-snag-actions) button{
+    inline-size:7rem;
+  }
+
+  :is(.admin-page,.operations-page,.supplier-page) :is(.operation-form-actions,.snag-edit-actions,.ops-snag-actions){
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+
+  :is(.admin-page,.operations-page,.supplier-page) :is(.operation-form-actions,.snag-edit-actions)>button{
+    flex:1 1 12rem;
+  }
+}
+
+@media screen and (max-width:720px){
+  :is(.admin-page,.operations-page,.supplier-page) :is(header,.case-browser-controls) button{
+    min-inline-size:0;
+  }
+  :is(.admin-page,.operations-page,.supplier-page) .case-pagination button{
+    min-inline-size:0;
+    inline-size:clamp(5rem,24vw,7rem);
+  }
+  :is(.admin-page,.operations-page,.supplier-page) main>section>article button{
+    inline-size:100%;
+  }
+  :is(.admin-page,.operations-page,.supplier-page) main>section>article :is(.operation-form-actions,.snag-edit-actions,.ops-snag-actions){
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+  }
 }
