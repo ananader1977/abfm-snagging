@@ -1155,6 +1155,25 @@ function bidComparison(c, useSnagNumbers=false) {
       uplift?.meets?'Pass':'<strong class="error">Combined price is below target</strong>'];
   })));
 }
+function recommendAward(c,values){
+  const bidIndex=Number(values.bid);
+  const bid=c.bids[bidIndex];
+  if(!bid)throw Error('Select a quotation to send for CS approval.');
+  const snags=c.snags.map((snag,index)=>{
+    if(!isNonBoq(snag))return snag;
+    const proposed=bid.supplier==='Rahati Bayti'?customerPrice(bid,index):null;
+    const rate=proposed??snag.rate;
+    if(!Number.isFinite(rate)||rate<=0)throw Error('A positive selling price is required for '+snag.ref+'. Review the selected quotation or the saved snag price.');
+    return {...snag,rate};
+  });
+  if(!quotationAllowed({...c,snags},bid))throw Error(priceGateMessage);
+  c.snags=snags;
+  c.award=bid.supplier;
+  c.awardedBid=bidIndex;
+  const reason=String(values.reason||'').trim();
+  if(reason)log(c,'Award recommendation · '+reason);
+  move(c,5);
+}
 function receivedQuoteDetails(c,bid){
   const price=value=>Number.isFinite(value)?money(value):'—';
   const hasCustomScope=c.snags.some(isNonBoq);
@@ -1326,9 +1345,6 @@ function render() {
     const quotationImport=form('vendorReturn',field('quotation','Previously issued Rahati quotation','file','accept=".pdf,.json,application/pdf,application/json"'),'Import Rahati quotation');
     panel='<section><h2>Review quotation</h2>';
     if(c.bids.length){
-      const nonBoqPriceFields=c.snags.map((snag,i)=>snag.source==='Non-BOQ'
-        ?field('sell'+i,'ABFM selling price · '+e(snag.ref),'number','min="0.01" max="100000000" step=".01" value="'+(Number.isFinite(snag.rate)?snag.rate:'')+'"')
-        :'').join('');
       const bidOptions=c.bids.map((bid,index)=>{
         const repeated=c.bids.some((other,otherIndex)=>otherIndex!==index&&other.supplier===bid.supplier&&other.reference===bid.reference);
         const version=repeated?' · Submission '+(c.bids.slice(0,index+1).filter(other=>other.supplier===bid.supplier&&other.reference===bid.reference).length):'';
@@ -1338,7 +1354,7 @@ function render() {
         '<div id="receivedQuoteDetails">'+receivedQuoteDetails(c,c.bids[0])+'</div>'+
         '<div class="case-report-actions">'+button('viewReceivedQuote','View Rahati quotation')+' '+
         button('receivedClientPreview','Preview ABFM client prices')+' '+button('quoteSummary','Download quotation summary · Excel')+'</div>'+
-        nonBoqPriceFields+field('reason','Award justification'),'Send to CS approval');
+        optionalField('reason','Award justification (optional)'),'Send to CS approval');
     }else{
       panel+='<p class="meta">No supplier quotation recorded.</p>'+receivedQuoteDetails(c);
     }
@@ -1590,29 +1606,13 @@ function render() {
       review.innerHTML=receivedQuoteDetails(c,bid);
       viewQuote.hidden=bid?.supplier!=='Rahati Bayti';
       previewClient.hidden=viewQuote.hidden||!c.snags.every((snag,i)=>!isNonBoq(snag)||Number.isFinite(customerPrice(bid,i)));
-      for(const [i,snag] of c.snags.entries()){
-        const field=award.elements['sell'+i];
-        if(field)field.value=customerPrice(bid,i)??(Number.isFinite(snag.rate)?snag.rate:'');
-      }
     };
     award.elements.bid.addEventListener('change',updateReview);
     viewQuote.onclick=()=>showRecordedRahatiQuotation(c,currentBid());
     previewClient.onclick=()=>report(c,'Rahati Client Preview',currentBid());
     updateReview();
   }
-  bind('award',v=>{
-    for(const [i,snag] of c.snags.entries())if(snag.source==='Non-BOQ'){
-      const entered=readRate(v['sell'+i]);
-      if(entered!==null)snag.rate=entered;
-      if(!Number.isFinite(snag.rate)||snag.rate<=0)throw Error('Enter an ABFM selling price for '+snag.ref+' before sending the quotation for CS approval.');
-    }
-    const index=Number(v.bid), bid=c.bids[index];
-    if(!quotationAllowed(c,bid))throw Error(priceGateMessage);
-    c.award=bid.supplier;
-    c.awardedBid=index;
-    log(c,'Award recommendation · '+v.reason);
-    move(c,5);
-  });
+  bind('award',v=>recommendAward(c,v));
   bind('cs',v=>{log(c,'CS approved by '+v.approver);move(c,6);});
   bind('send',v=>{
     c.quotationDetails={client:quotationFields(c,false),tenant:quotationFields(c,true)};
