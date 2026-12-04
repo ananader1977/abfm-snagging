@@ -105,7 +105,7 @@ function render(){
   if(!visible.length)list.append(node('p',query?'No cases match this reference.':selectedStage?'No cases in this stage.':'No cases available.','meta'));
   for(const record of visible){
     const quoteReady=rahatiQuotations(record).length>0;
-    const button=node('button',(record.site||'Property')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
+    const button=node('button',(record.site||'Property')+(record.building?' · '+record.building:'')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
     button.type='button';
     button.style.width='100%';
     button.style.margin='8px 0';
