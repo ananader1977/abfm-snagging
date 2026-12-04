@@ -274,7 +274,7 @@ async function stateApi(req,res,pathname,session){
   const operationsWrite=pathname==='/api/operations-action'&&req.method==='PUT';
   const notificationWrite=pathname==='/api/notification-settings'&&req.method==='PUT';
   if(identity.role==='operations'){
-    if(req.method==='GET'&&pathname==='/api/state'){const result=await storage.get();return respondJson(res,200,{...result,state:{...result.state,cases:result.state.cases.filter(record=>record.step!==3&&record.step!==9)}});}
+    if(req.method==='GET'&&pathname==='/api/state'){const result=await storage.get();const cases=result.state.cases.map(record=>[3,9].includes(record.step)?{id:record.id,step:record.step,site:record.site,tenantName:record.tenantName,building:record.building,client:record.client,quotationReference:record.quotationReference,locked:true}:record);return respondJson(res,200,{...result,state:{...result.state,cases}});}
     if(!operationsWrite)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
   }
   if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite)return respondJson(res,403,{error:'This operation requires an ABFM account.'});

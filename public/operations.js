@@ -267,8 +267,7 @@ function render(){
   const stageFilter=$('stageFilter');
   if(!stageFilter.dataset.ready){
     stages.forEach((label,index)=>{
-      if(index===3||index===9)return;
-      const option=node('option',label);
+      const option=node('option',(index===3||index===9)?label+' · locked':label);
       option.value=String(index);
       stageFilter.append(option);
     });
@@ -281,7 +280,7 @@ function render(){
     (!selectedStage||record.step===Number(selectedStage))&&
     [record.id,record.tenantName,record.quotationReference,record.site,record.building,record.client].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
   );
-  if(selected&&!visible.some(record=>record.id===selected))selected=null;
+  if(selected&&(!visible.some(record=>record.id===selected)||[3,9].includes(state.cases.find(record=>record.id===selected)?.step)))selected=null;
   if(!visible.length)list.append(node('p',query?'No cases match this reference.':selectedStage?'No cases in this stage.':'No cases available.','meta'));
   if(query.length>=2){
     const seq=++rahatiLookupSequence;
@@ -300,13 +299,17 @@ function render(){
   }else{rahatiLookupSequence++;clearTimeout(rahatiLookupTimer);}
 
   for(const record of visible){
-    const quoteReady=rahatiQuotations(record).length>0;
-    const button=node('button',(record.site||'Property')+(record.building?' · '+record.building:'')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
+    const locked=record.locked||record.step===3||record.step===9;
+    const quoteReady=!locked&&rahatiQuotations(record).length>0;
+    const button=node('button',(record.site||'Property')+(record.building?' · '+record.building:'')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(locked?'🔒 Locked · ':'')+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
     button.type='button';
+    button.disabled=locked;
+    button.title=locked?'Locked for Operations at '+(stages[record.step]||'this stage'):'Open case';
     button.style.width='100%';
     button.style.margin='8px 0';
     button.setAttribute('aria-pressed',String(record.id===selected));
-    button.addEventListener('click',()=>{creatingRequest=false;selected=record.id;render();});
+    button.setAttribute('aria-disabled',String(locked));
+    if(!locked)button.addEventListener('click',()=>{creatingRequest=false;selected=record.id;render();});
     list.append(button);
   }
   const record=visible.find(item=>item.id===selected);
@@ -507,7 +510,7 @@ async function load(manual=false){
   try{
     const result=await request('/api/state');
     state=result.state;revision=result.revision;
-    if(!creatingRequest&&(!selected||!state.cases.some(item=>item.id===selected)))selected=state.cases[0]?.id||null;
+    if(!creatingRequest&&(!selected||!state.cases.some(item=>item.id===selected&&!item.locked&&item.step!==3&&item.step!==9)))selected=state.cases.find(item=>item.step!==3&&item.step!==9&&!item.locked)?.id||null;
     status.textContent=manual
       ?'Refresh complete · '+new Intl.DateTimeFormat('en-AE',{timeZone:'Asia/Dubai',hour:'2-digit',minute:'2-digit'}).format(new Date())+' Dubai time. Live records are current.'
       :'Connected to the live database. Read-only Rahati quotations refresh automatically.';
