@@ -376,7 +376,7 @@ function render(){
   detail.replaceChildren();
   if(creatingRequest){
     const article=node('article');
-    article.append(node('h1','New snagging request'));
+    article.append(node('h1','New request'));
     article.append(node('p','Register a client request. It will be added to the shared case register with a new case ID.','meta'));
     const form=document.createElement('form');form.id='operationRequestForm';
     const addInput=(name,label,maxLength,required=false)=>{
