@@ -339,3 +339,66 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .case-report-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.case-report-actions button{margin:0}
 .operation-form-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .operation-form-actions button{width:auto;min-width:110px}
+
+
+/* Admin case search and pagination */
+body.admin-page main{
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  width:min(1440px,96%);
+  gap:16px;
+  margin:18px auto 28px;
+}
+body.admin-page .case-browser{
+  min-width:0;
+  padding:16px 20px 12px;
+  background:#fff;
+  border:1px solid #e0e1e6;
+  border-radius:12px;
+}
+.case-browser-header h2{margin:0 0 12px}
+.case-browser-controls{
+  display:grid;
+  grid-template-columns:auto auto minmax(250px,1.7fr) minmax(175px,.85fr) auto;
+  align-items:end;
+  gap:10px;
+}
+.case-browser-controls>button{min-height:42px;margin:0;white-space:nowrap}
+.case-browser-controls label{font-size:.9rem}
+.case-browser-controls input,.case-browser-controls select{min-height:42px}
+.case-sync-status{margin:9px 0 0;font-size:.9rem}
+.case-grid{
+  --case-columns:5;
+  display:grid;
+  grid-template-columns:repeat(var(--case-columns),minmax(0,1fr));
+  gap:10px;
+  margin-top:13px;
+}
+.case-row{min-width:0;display:grid;grid-template-columns:42px minmax(0,1fr);gap:6px;align-items:stretch}
+.case-select{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;font-size:.72rem;color:#505565}
+.case-select input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
+#cases .case-row button.secondary{
+  min-width:0;
+  min-height:76px;
+  width:100%;
+  padding:10px;
+  text-align:left;
+  white-space:normal;
+  line-height:1.35;
+  overflow-wrap:anywhere;
+}
+#cases .case-row button[aria-current="true"]{outline:2px solid var(--accent);outline-offset:1px}
+#cases .case-empty{grid-column:1/-1;margin:8px 0}
+.case-pagination{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:9px;margin:12px 0 2px}
+.case-pagination:empty{display:none}
+.case-pagination button{margin:0}
+.case-pagination button:disabled{opacity:.45;cursor:default}
+.case-page-summary{margin-right:auto;color:#505565;font-size:.9rem}
+.admin-tools{border-top:1px solid #e1e2e8;padding-top:9px;margin:14px 0 0}
+.admin-tools>summary{cursor:pointer;font-weight:600}
+.admin-tools details{margin-left:10px}
+body.admin-page #detail{min-width:0}
+@media(max-width:1120px){.case-grid{--case-columns:4}.case-browser-controls{grid-template-columns:auto auto minmax(220px,1.4fr) minmax(160px,.8fr)}.case-browser-controls .delete-selected{grid-column:4;justify-self:end}}
+@media(max-width:850px){.case-grid{--case-columns:3}.case-browser-controls{grid-template-columns:repeat(2,minmax(0,1fr))}.case-browser-controls label:first-of-type{grid-column:1/-1}.case-browser-controls .delete-selected{grid-column:auto;justify-self:stretch}}
+@media(max-width:600px){.case-grid{--case-columns:2}body.admin-page .case-browser{padding:14px}.case-browser-controls{grid-template-columns:1fr 1fr}.case-browser-controls label:first-of-type{grid-column:1/-1}.case-browser-controls>button{width:100%;text-align:center}.case-page-summary{flex-basis:100%}}
+@media(max-width:420px){.case-grid{--case-columns:1}.case-browser-controls{grid-template-columns:1fr}.case-browser-controls label:first-of-type{grid-column:auto}.case-browser-controls .delete-selected{grid-column:auto}}
