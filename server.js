@@ -507,6 +507,9 @@ const port = Number(process.env.PORT ?? 3000);
 (async()=>{
   if(staging)await pool.query('CREATE SCHEMA IF NOT EXISTS '+schema);
   await storage.initialize();
+  const referenceMap=Object.fromEntries(Array.from({length:73},(_,i)=>['New BOQ - '+(i+1),'Signed BOQ - '+(i+364)]));
+  const migration=await storage.migrateBoqReferences(referenceMap);
+  if(migration.itemCount||migration.catalogCount)console.log('BOQ reference migration applied',JSON.stringify(migration));
 })().then(()=>{
   server.listen(port,host,()=>console.log('ABFM Snagging server listening on port '+server.address().port));
 }).catch(error=>{

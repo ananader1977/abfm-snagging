@@ -203,6 +203,28 @@ class CentralStorage {
       return {revision,state:await hydrate(db,updated),deletedCaseIds:caseIds};
     });
   }
+  async migrateBoqReferences(referenceMap,actor='system:boq-reference-migration'){
+    return withTransaction(this.pool,async db=>{
+      const {rows:[row]}=await db.query('SELECT revision, document FROM snagging_state WHERE singleton FOR UPDATE');
+      const current=row.document||empty,updated=structuredClone(current),affected=new Set();
+      let itemCount=0,catalogCount=0;
+      for(const record of updated.cases||[]){
+        for(const snag of record.snags||[]){
+          const replacement=referenceMap[snag.ref];
+          if(replacement){snag.ref=replacement;affected.add(record.id);itemCount++;}
+        }
+      }
+      for(const line of updated.catalog||[]){
+        const replacement=referenceMap[line.ref];
+        if(replacement){line.ref=replacement;catalogCount++;}
+      }
+      if(!itemCount&&!catalogCount)return {revision:Number(row.revision),itemCount,catalogCount,caseIds:[]};
+      const revision=Number(row.revision)+1;
+      await db.query('UPDATE snagging_state SET revision=$1,document=$2::jsonb WHERE singleton',[revision,JSON.stringify(updated)]);
+      await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,actor,'boq-reference-migration',JSON.stringify({itemCount,catalogCount,caseIds:[...affected],referenceMap})]);
+      return {revision,itemCount,catalogCount,caseIds:[...affected]};
+    });
+  }
   async write(expected,incoming,actor,mode){
     if(!Number.isSafeInteger(expected)||expected<0)throw new StorageError(400,'A valid revision is required.');
     validateState(incoming);
