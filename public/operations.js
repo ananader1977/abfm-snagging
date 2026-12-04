@@ -37,6 +37,71 @@ async function readOperationPhoto(file){
   for(const quality of [.78,.6,.4]){const encoded=canvas.toDataURL('image/jpeg',quality);if(encoded.length<=667000)return encoded;}
   throw Error('This photo could not be compressed. Choose a smaller image.');
 }
+const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+function operationInspectionHtml(record,rfq=false){
+  const logo=globalThis.brand?.abfm||'';
+  const details=record.inspectionDetails||{};
+  const sourceItems=Array.isArray(record.snags)&&record.snags.length?record.snags:[{location:record.site,notes:'No reinstatement work is required.'}];
+  const pages=[];for(let i=0;i<sourceItems.length;i+=2)pages.push(sourceItems.slice(i,i+2));
+  const caseReference=[record.id,record.tenantName,record.building].filter(Boolean).join(' · ');
+  const reportDate=details.date||record.date||'';
+  const date=reportDate?String(reportDate).split('-').reverse().join('/'):'';
+  return pages.map((page,pageIndex)=>{
+    const rows=page.map((line,index)=>{
+      const itemIndex=pageIndex*2+index;
+      const location=details['location'+itemIndex]||line.location||details.location||record.site||'';
+      const notes=details['notes'+itemIndex]??line.notes??'';
+      const evidence=line.before?'<img class="inspection-photo" src="'+escapeHtml(line.before)+'" alt="Inspection photograph">':'';
+      return '<tr><td>'+(itemIndex+1)+'</td><td>'+evidence+'</td><td><strong>'+escapeHtml(location)+'</strong><div class="inspection-comment">'+[line.ref,line.description,notes].filter(Boolean).map(escapeHtml).join('<br>')+'</div></td><td>'+escapeHtml(line.qty??'')+'</td><td>'+escapeHtml(line.unit||'')+'</td></tr>';
+    }).join('');
+    const rfqNotes=rfq?'<div class="inspection-rfq-notes">'+(record.rfq?.deadline?'<p><strong>Quotation deadline:</strong> '+escapeHtml(record.rfq.deadline)+'</p>':'')+(record.rfq?.instructions?'<p><strong>Site instructions:</strong> '+escapeHtml(record.rfq.instructions)+'</p>':'')+(sourceItems.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<p><strong>Non-BOQ custom scope:</strong> These items are outside the approved BOQ. Rahati must provide actual cost and proposed customer price for each.</p>':'')+'</div>':'';
+    const acknowledgement='<section class="inspection-signatures"><h3>1. LESSEE ACKNOWLEDGEMENT &amp; SIGNATURES</h3><p>I, ________________________, acknowledge receipt and inspection of the facility.</p><p>Lessee Name &amp; Signature: ________________________________________</p><p>Date: ____________________</p><div class="inspection-signature-grid"><div><strong>Al Bonian FM</strong><p>'+escapeHtml(details.engineer||record.engineer||'')+'</p><span>Signature: ____________________</span><span>Date: ______________</span></div><div><strong>Authorized Signatory</strong><span>Signature: ____________________</span><span>Date: ______________</span></div></div></section>';
+    return '<section class="inspection-sheet"><div class="inspection-heading"><img src="'+escapeHtml(logo)+'" alt="Al Bonian FM"><h2 id="inspection-title-'+pageIndex+'">'+(rfq?'Request for Quotation (RFQ)':'End of Lease Inspection Report')+'</h2></div><div class="inspection-meta"><div><strong>Building Name:</strong> '+escapeHtml(details.building||record.building||record.site||'')+'</div><div><strong>Case Reference:</strong> '+escapeHtml(caseReference)+'</div><div><strong>Tenant Name:</strong> '+escapeHtml(details.tenant||record.tenantName||'–')+'</div><div><strong>Location:</strong> '+escapeHtml(details.location||record.site||'')+'</div><div><strong>Survey Date:</strong> '+escapeHtml(date)+'</div><div><strong>Task ID:</strong> '+escapeHtml(details.task||record.inspection||record.id)+'</div><div><strong>Inspector:</strong> '+escapeHtml(details.engineer||record.engineer||'')+'</div><div class="inspection-count">Composed of '+pages.length+(pages.length===1?' Page':' Pages')+'</div></div><table class="inspection-table '+(rfq?'rfq-table':'')+'"><colgroup><col><col><col><col><col></colgroup><thead><tr><th scope="col">No</th><th scope="col">Area / Photograph</th><th scope="col">Location / Comment / Concern</th><th scope="col">Qty</th><th scope="col">Unit</th></tr></thead><tbody>'+rows+'</tbody></table>'+(pageIndex===pages.length-1?(rfq?rfqNotes:'')+acknowledgement:'')+'</section>';
+  }).join('');
+}
+function openOperationInspectionReport(record,rfq=false){
+  const dialog=document.createElement('dialog');dialog.className='inspection-dialog';dialog.setAttribute('aria-labelledby','inspection-title-0');
+  dialog.innerHTML='<div class="inspection-document">'+operationInspectionHtml(record,rfq)+'</div><button type="button" class="print">Print / Save PDF</button> <button type="button" class="dismiss secondary">Close</button>';
+  document.body.append(dialog);dialog.querySelector('.print').onclick=()=>window.print();dialog.querySelector('.dismiss').onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
+}
+function renderConfirmedSnagTable(article,record){
+  if(record.step!==2)return;
+  const lines=Array.isArray(record.snags)?record.snags:[];
+  if(lines.length){
+    const section=node('section');section.className='confirmed-snag-summary';
+    const wrap=node('div');wrap.className='wide';
+    const table=document.createElement('table'),head=document.createElement('thead'),headRow=document.createElement('tr');
+    ['Line type','Reference','Scope','Qty','Evidence','Verification'].forEach(label=>headRow.append(node('th',label)));
+    head.append(headRow);table.append(head);
+    const body=document.createElement('tbody');
+    lines.forEach((line,index)=>{
+      const row=document.createElement('tr');
+      const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
+      const typeCell=document.createElement('td');
+      if(nonBoq){const badge=node('strong','NON-BOQ CUSTOM SCOPE');badge.className='nonboq-badge';typeCell.append(badge);}else typeCell.textContent='BOQ';
+      row.append(typeCell,node('td',line.ref||''));
+      const scope=node('td');
+      const description=node('span',line.description||'');scope.append(description);
+      if(line.notes){scope.append(document.createElement('br'),node('span',line.notes));}
+      if(nonBoq&&!Number.isFinite(line.rate)){scope.append(document.createElement('br'),node('span','ABFM selling price can be entered before quotation approval.','meta'));}
+      else if(!nonBoq&&(!Number.isFinite(line.rate)||!Number.isFinite(line.budget))){scope.append(document.createElement('br'),node('strong','BOQ pricing needs review before RFQ','error'));}
+      row.append(scope,node('td',String(line.qty??'')+' '+String(line.unit||'')));
+      const evidence=node('td');
+      if(line.before){const figure=document.createElement('figure'),img=document.createElement('img');img.src=line.before;img.alt='Before';figure.append(img,node('figcaption','Before'));evidence.append(figure);}
+      row.append(evidence,node('td',line.result||'Pending'));body.append(row);
+    });
+    table.append(body);wrap.append(table);section.append(wrap);article.append(section);
+  }
+  const actions=node('div');actions.className='case-report-actions';
+  if(record.published||lines.length) {
+    const inspection=node('button','Inspection report');inspection.type='button';inspection.onclick=()=>openOperationInspectionReport(record,false);actions.append(inspection);
+  }
+  if(record.published&&lines.length){
+    const rfq=node('button','RFQ Document · Print / Save PDF');rfq.type='button';rfq.onclick=()=>openOperationInspectionReport(record,true);actions.append(rfq);
+  }
+  if(actions.childNodes.length)article.append(actions);
+}
 function renderConfirmedSnags(article,record){
   if(record.step!==2)return;
   const section=node('section');section.className='confirmed-snag-editor';
@@ -317,6 +382,7 @@ function render(){
   article.append(node('h2',stages[record.step]||'Unknown stage'));
   renderConfirmedSnags(article,record);
   renderRfqIssue(article,record);
+  renderConfirmedSnagTable(article,record);
   if(record.step!==2)article.append(node('p','Rahati quotations are view-only for Operations.'));
   const editSection=node('section');
   editSection.append(node('h2','Case information'));
