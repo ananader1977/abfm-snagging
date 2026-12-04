@@ -26,7 +26,15 @@ function renderInspectionSnags(article,record){
   section.append(node('h2','Inspection Assigned · snag items'));
   section.append(node('p','Edit or delete an item here before publishing the inspection.','meta'));
   const items=Array.isArray(record.snags)?record.snags:[];
-  if(!items.length)section.append(node('p','No snag items have been added yet.','meta'));
+  const advance=node('button',items.length?'Confirm inspection · advance to Snags Confirmed':'Confirm no reinstatement required');
+  advance.type='button';advance.style.margin='12px 0 16px';
+  advance.addEventListener('click',async()=>{
+    advance.disabled=true;
+    try{await submitOperationAction(record,items.length?'confirm-inspection':'confirm-no-work');}
+    catch(error){$('syncStatus').textContent=error.message;advance.disabled=false;}
+  });
+  section.append(advance);
+  if(!items.length)section.append(node('p','At least one snag item is required to move this case to Snags Confirmed.','meta'));
   items.forEach((line,index)=>{
     const card=node('div');card.className='ops-snag-row';
     const content=node('div');content.className='ops-snag-content';
@@ -77,14 +85,6 @@ function renderInspectionSnags(article,record){
     });
     section.append(card);
   });
-  const advance=node('button',items.length?'Confirm inspection · move to Snags Confirmed':'Confirm no reinstatement required');
-  advance.type='button';advance.style.marginTop='12px';
-  advance.addEventListener('click',async()=>{
-    advance.disabled=true;
-    try{await submitOperationAction(record,items.length?'confirm-inspection':'confirm-no-work');}
-    catch(error){$('syncStatus').textContent=error.message;advance.disabled=false;}
-  });
-  section.append(advance);
   article.append(section);
 }
 function render(){
