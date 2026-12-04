@@ -338,7 +338,7 @@ async function stateApi(req,res,pathname,session){
   }
   if(mode==='operations-action'){
     if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information or request quotation resubmission.'});
-    if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
+    if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation','confirm-inspection','confirm-no-work'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
     const {revision,state}=await storage.get();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     if(payload.action==='register-case'){
@@ -357,6 +357,22 @@ async function stateApi(req,res,pathname,session){
     }
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Case not found.'});
+    if(payload.action==='confirm-inspection'||payload.action==='confirm-no-work'){
+      if(record.step!==1)return respondJson(res,409,{error:'Only an Inspection Assigned case can be confirmed by Operations.'});
+      if(payload.action==='confirm-inspection'&&!record.snags.length)return respondJson(res,400,{error:'Add at least one confirmed snag before moving to Snags Confirmed.'});
+      if(payload.action==='confirm-no-work'&&record.snags.length)return respondJson(res,400,{error:'This case still has snag items. Confirm those items or resolve them before selecting no reinstatement work.'});
+      record.published=true;
+      if(payload.action==='confirm-inspection'){
+        record.step=2;
+        record.history.unshift({event:'Operations confirmed inspection and moved case to Snags Confirmed',time:new Date().toISOString()});
+      }else{
+        record.noWork=true;
+        record.step=11;
+        record.history.unshift({event:'Operations confirmed inspection · no reinstatement work required',time:new Date().toISOString()});
+      }
+      const saved=await storage.write(revision,state,identity.username,mode);
+      return respondJson(res,200,{saved:true,revision:saved.revision,stageConfirmed:payload.action==='confirm-inspection',noWorkConfirmed:payload.action==='confirm-no-work'});
+    }
     if(payload.action==='edit-snag'||payload.action==='delete-snag'){
       if(record.step!==1)return respondJson(res,409,{error:'Snag items can only be edited or deleted during Inspection Assigned.'});
       const index=payload.index;

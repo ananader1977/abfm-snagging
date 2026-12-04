@@ -18,7 +18,7 @@ async function submitOperationAction(record,action,index,fields){
   const body=await response.json().catch(()=>null);
   if(!response.ok)throw Error(body?.error||'The server did not confirm the snag update.');
   await load();
-  $('syncStatus').textContent=body.unchanged?'No snag changes to save.':'Snag item saved to the live database.';
+  $('syncStatus').textContent=body.stageConfirmed?'Inspection confirmed. Case moved to Snags Confirmed.':body.noWorkConfirmed?'Inspection published. No reinstatement work is required.':body.unchanged?'No snag changes to save.':'Snag item saved to the live database.';
 }
 function renderInspectionSnags(article,record){
   if(record.step!==1)return;
@@ -77,6 +77,14 @@ function renderInspectionSnags(article,record){
     });
     section.append(card);
   });
+  const advance=node('button',items.length?'Confirm inspection · move to Snags Confirmed':'Confirm no reinstatement required');
+  advance.type='button';advance.style.marginTop='12px';
+  advance.addEventListener('click',async()=>{
+    advance.disabled=true;
+    try{await submitOperationAction(record,items.length?'confirm-inspection':'confirm-no-work');}
+    catch(error){$('syncStatus').textContent=error.message;advance.disabled=false;}
+  });
+  section.append(advance);
   article.append(section);
 }
 function render(){
