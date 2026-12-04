@@ -1169,7 +1169,6 @@ function adminRfqIssuedView(c){
   return '<section class="admin-rfq-issued"><h3>RFQ issued to Rahati Bayti</h3>'+
     (c.tenantName?'<p><strong>Tenant name:</strong> '+e(c.tenantName)+'</p>':'')+
     '<p class="meta">Review the same confirmed scope, quantities and photos issued to Rahati.</p>'+
-    button('rfqDocument','RFQ document · Print / Save PDF')+
     rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],lines)+'</section>';
 }
 function render() {
@@ -1251,9 +1250,11 @@ function render() {
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
     (c.snags.length&&c.step!==3?rows(c.step===1?['Line type','Reference','Scope','Qty','Evidence','Verification','Actions']:['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map((s,i)=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:[])])):'')+
-    (c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+(c.published&&c.snags.length&&c.step!==3?button('rfqDocument','RFQ document · Print PDF')+' ':'')+(c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
-    (c.bids.length?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
-     c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+
+    '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
+    (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+
+    c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+'</div>'+
+    (c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
+    (c.bids.length&&c.step!==3?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
      (hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
