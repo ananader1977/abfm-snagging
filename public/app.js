@@ -11,6 +11,7 @@ const storeKey = 'abfm-snagging-demo-1';
 const catalogKey='abfm-boq-rate-card-v1';
 let cases=[],catalog=null,selected,revision=null;
 let writePending=false,formEdited=false,casePage=0;
+let renderedCasePageSize=0;
 const markedForDeletion=new Set();
 const log = (c, event) => c.history.unshift({event, time:new Date().toISOString()});
 const caseLabel=c=>[c.id,c.tenantName,c.building].filter(Boolean).join(' · ');
@@ -1600,8 +1601,6 @@ function render() {
   }
 }
 if(globalThis.brand?.abfm)$('abfm').src=globalThis.brand.abfm;
-render();
-
 
 const vendorAccountForm=$('vendorAccountForm');
 if(vendorAccountForm)vendorAccountForm.onsubmit=async event=>{
@@ -1667,9 +1666,6 @@ if(installApp){
   };
 }
 
-// Load the shared server state before enabling BOQ or other save actions.
-startOnline();
-
 async function loadNotificationSettings(){
   const box=$('notificationSettings'),status=$('notificationSettingsStatus');
   if(!box||!status)return;
@@ -1701,9 +1697,11 @@ if(notificationSettingsForm){
     finally{button.disabled=false;}
   });
 }
-let renderedCasePageSize=0;
-window.addEventListener('resize',()=>{
-  const nextSize=casePageSize();
-  if(nextSize!==renderedCasePageSize&&!formEdited){casePage=0;render();}
-},{passive:true});
-loadNotificationSettings();
+if($('cases')){
+  window.addEventListener('resize',()=>{
+    if(revision===null||formEdited||writePending||document.querySelector('dialog[open]'))return;
+    if(casePageSize()!==renderedCasePageSize){casePage=0;render();}
+  },{passive:true});
+  startOnline().catch(error=>{$('syncStatus').textContent=error.message;});
+  loadNotificationSettings();
+}
