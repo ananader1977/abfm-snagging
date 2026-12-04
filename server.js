@@ -326,9 +326,23 @@ async function stateApi(req,res,pathname,session){
   }
   if(mode==='operations-action'){
     if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information or request quotation resubmission.'});
-    if(!['update-case-information','edit-snag','delete-snag','reject-quotation'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
+    if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
     const {revision,state}=await storage.get();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
+    if(payload.action==='register-case'){
+      const fields=payload.fields&&typeof payload.fields==='object'&&!Array.isArray(payload.fields)?payload.fields:{};
+      const limits={client:200,site:300,tenantName:200,building:200,contact:200,request:5000,inspection:100,reinstatement:100};
+      if(Object.entries(fields).some(([key,value])=>!Object.hasOwn(limits,key)||typeof value!=='string'||value.length>limits[key]))
+        return respondJson(res,400,{error:'Submit valid request details.'});
+      const record={id:'SG-'+crypto.randomUUID().slice(0,8).toUpperCase(),...Object.fromEntries(Object.keys(limits).map(key=>[key,String(fields[key]||'').trim()])),step:0,snags:[],bids:[],history:[{event:'Operations registered client snagging request',time:new Date().toISOString()}]};
+      if(!record.client||!record.site||!record.contact||!record.request)return respondJson(res,400,{error:'Complete client, property, contact, and request details.'});
+      const ids=[record.inspection,record.reinstatement].filter(Boolean);
+      if(state.cases.some(c=>ids.some(id=>id===String(c.inspection||'').trim()||id===String(c.reinstatement||'').trim())))
+        return respondJson(res,409,{error:'That CAFM task ID is already linked to another case.'});
+      state.cases.unshift(record);
+      const saved=await storage.write(revision,state,identity.username,mode);
+      return respondJson(res,200,{saved:true,revision:saved.revision,caseId:record.id});
+    }
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Case not found.'});
     if(payload.action==='edit-snag'||payload.action==='delete-snag'){
