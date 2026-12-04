@@ -136,7 +136,7 @@ function render(){
     requestLabel.append(requestField);form.append(requestLabel);
     addInput('inspection','Inspection CAFM task ID',100);
     addInput('reinstatement','Reinstatement CAFM task ID',100);
-    const actions=node('div');actions.className='ops-snag-actions';
+    const actions=node('div');actions.className='operation-form-actions';
     const submit=node('button','Create request');submit.type='submit';
     const cancel=node('button','Cancel','secondary');cancel.type='button';
     actions.append(submit,cancel);form.append(actions);
