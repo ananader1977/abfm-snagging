@@ -217,6 +217,7 @@ async function importBoq(file) {
   for(const name of ['ABFM Ref.','ABFM BOQ Description','Vendor Budget','ABFM BOQ Price','BOQ Source']) {
     if(!header[name])throw Error('The consolidated workbook is missing '+name+'.');
   }
+  const serialHeader=header['S.N']||header['S.N.']||header['BOQ S.N.']||header['Serial No.']||header['Serial Number'];
   const catalog=[], seen=new Set();
   for(const row of sheetRows){
     const value=name=>String(row[header[name]]??'').trim();
@@ -226,7 +227,7 @@ async function importBoq(file) {
     const qualified=ref.startsWith(source+' - ')?ref:source+' - '+ref;
     if(seen.has(qualified))throw Error('Duplicate BOQ reference: '+qualified);
     seen.add(qualified);
-    catalog.push({ref:qualified,description,unit:value('Unit'),budget:readVendorBudget(value('Vendor Budget')),rate:readRate(value('ABFM BOQ Price'))});
+    catalog.push({ref:qualified,serial:serialHeader?String(row[serialHeader]??'').trim():'',description,unit:value('Unit'),budget:readVendorBudget(value('Vendor Budget')),rate:readRate(value('ABFM BOQ Price'))});
   }
   if(!catalog.length || !catalog.some(line=>line.rate!==null&&line.budget!==null))throw Error('The workbook contains no usable rate pairs.');
   return catalog;
@@ -268,6 +269,11 @@ function vendorBudget(snag,catalog) {
   return Number.isFinite(budget)?budget:null;
 }
 const lineKey = (s,i) => i+':'+s.ref;
+function boqSerial(line,index){
+  if(isNonBoq(line))return String(index+1);
+  const imported=activeBoq().find(item=>item.ref===line.ref);
+  return String(line.serial||imported?.serial||index+1);
+}
 function recordBid(c,supplier,reference,rates,customerRates=[]) {
   if(!suppliers.includes(supplier)||typeof reference!=='string'||!reference.trim()||rates.length!==c.snags.length||rates.some(rate=>rate===null))throw Error('Enter a quotation reference and an actual cost for every line.');
   if(supplier==='Rahati Bayti')for(const [index,snag] of c.snags.entries())if(isNonBoq(snag)&&(!Number.isFinite(customerRates[index])||customerRates[index]<0))throw Error('Enter Rahati’s proposed customer price for '+snag.ref+'.');
@@ -573,15 +579,15 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
   const completion=e(details.completionDays||'________');
   const deadline=e(c.rfq?.deadline||'as stated in the RFQ');
   const lineHeadings=clientView||actualView
-    ?['SN','ITEM DESCRIPTION','Photos','Qntty','UNIT','Unit Rate','Amount']
-    :['SN','ITEM DESCRIPTION','Photos','Qntty','UNIT','Actual Cost / Unit','Actual Cost','Client Unit Rate','Client Amount'];
+    ?['BOQ S.N.','ITEM DESCRIPTION','Photos','Qntty','UNIT','Unit Rate','Amount']
+     :['BOQ S.N.','ITEM DESCRIPTION','Photos','Qntty','UNIT','Actual Cost / Unit','Actual Cost','Client Unit Rate','Client Amount'];
   const items=c.snags.map((line,i)=>{
     const description=e(line.description);
     const rate=money(rates[i]),lineTotal=money(amount(rates[i],line.qty));
     const customerRate=Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
     const customerTotal=Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
-    if(clientView||actualView)return [i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal];
-    return [i+1,description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal,customerRate,customerTotal];
+    if(clientView||actualView)return [boqSerial(line,i),description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal];
+    return [boqSerial(line,i),description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal,customerRate,customerTotal];
   });
   const generalInfo=rows(['Requester Name','Quotation Request Date','Project Details','Warranty Obligation'],
     [[e(details.requester||'–'),e(date),e(c.building||c.site||'–'),'N/A']])
@@ -1242,7 +1248,7 @@ function render() {
     panel='<div class="supplier"><img id="rahati" src="'+(globalThis.brand?.rahati||'rahati.png')+'" alt="Rahati Bayti">Guardian</div>'+
       form('bid',select('supplier','Supplier',suppliers)+field('reference','Quotation reference')+
       '<p id="bidBudgetStatus" class="meta" role="status"></p>'+
-      c.snags.map((s,i)=>field('rate'+i,(isNonBoq(s)?'Rahati actual cost · ':'Supplier rate · ')+e(s.ref),'number','min="0" max="100000000" step=".01"')+(isNonBoq(s)?field('customerRate'+i,'Rahati proposed customer price · '+e(s.ref),'number','min="0" max="100000000" step=".01"'):'')).join('')+
+      c.snags.map((s,i)=>field('rate'+i,(isNonBoq(s)?'Rahati actual cost · ':'Supplier rate · ')+ 'BOQ S.N. '+e(boqSerial(s,i))+' · '+e(s.ref),'number','min="0" max="100000000" step=".01"')+(isNonBoq(s)?field('customerRate'+i,'Rahati proposed customer price · '+e(s.ref),'number','min="0" max="100000000" step=".01"'):'')).join('')+
       '<p id="rahatiTargetNotice" class="meta" role="status" aria-live="polite"></p>'+
       '<div id="rahatiPrintOptions"><label>Rahati quotation format<select name="rahatiTemplate"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
       button('previewRahati','Preview Rahati quotation')+'</div>','Record quotation revision');
