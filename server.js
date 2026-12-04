@@ -572,7 +572,7 @@ async function handleRequest(req, res) {
     if (pathname === '/login') return login(req, res).catch(() => res.destroy());
     await removeSession(token);
     const clearCookies=[sessionCookie(req,'',0,session?.role||sessionRole)];
-    if(cookieName==='snagging_session')clearCookies.push(sessionCookie(req,'',0,null));
+    if(legacyToken&&legacyToken===token)clearCookies.push(sessionCookie(req,'',0,null));
     res.writeHead(303, {Location:'/login', 'Set-Cookie':clearCookies});
     return res.end();
   }
