@@ -99,7 +99,7 @@ function render(){
   const selectedStage=stageFilter.value;
   const visible=state.cases.filter(record=>
     (!selectedStage||record.step===Number(selectedStage))&&
-    [record.id,record.tenantName,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
+    [record.id,record.tenantName,record.quotationReference,record.site,record.building,record.client].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
   );
   if(selected&&!visible.some(record=>record.id===selected))selected=null;
   if(!visible.length)list.append(node('p',query?'No cases match this reference.':selectedStage?'No cases in this stage.':'No cases available.','meta'));
@@ -246,6 +246,18 @@ function render(){
   }
   detail.append(article);
 }
+const createForm=$('operationRequestForm');
+if(createForm)createForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const submit=createForm.querySelector('button[type="submit"]');submit.disabled=true;
+  try{
+    const fields=Object.fromEntries(new FormData(createForm));
+    const response=await fetch('/api/operations-action',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register-case',revision,fields})});
+    const body=await response.json().catch(()=>null);if(!response.ok)throw Error(body?.error||'Could not save request.');
+    createForm.reset();selected=body.caseId;await load();$('syncStatus').textContent='Snagging request saved to the live database.';
+  }catch(error){$('syncStatus').textContent=error.message;}
+  finally{submit.disabled=false;}
+});
 async function load(){
   const status=$('syncStatus');
   $('refresh').disabled=true;
