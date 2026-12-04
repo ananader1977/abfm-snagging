@@ -570,7 +570,7 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     ?['SN','ITEM DESCRIPTION','Photos','Qntty','UNIT','Unit Rate','Amount']
     :['SN','ITEM DESCRIPTION','Photos','Qntty','UNIT','Actual Cost / Unit','Actual Cost','Client Unit Rate','Client Amount'];
   const items=c.snags.map((line,i)=>{
-    const description=(isNonBoq(line)?'<strong class="nonboq-badge">NON BOQ Item # '+e(line.ref)+'</strong><br>':'')+e(line.description);
+    const description=e(line.description);
     const rate=money(rates[i]),lineTotal=money(amount(rates[i],line.qty));
     const customerRate=Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
     const customerTotal=Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
