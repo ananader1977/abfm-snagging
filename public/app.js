@@ -1206,6 +1206,7 @@ function render() {
     (!stage||String(c.step)===stage)&&caseSearchText(c).includes(query));
   for(const id of [...markedForDeletion])if(!cases.some(c=>c.id===id))markedForDeletion.delete(id);
   const pageSize=casePageSize(),pageCount=Math.max(1,Math.ceil(visible.length/pageSize));
+  renderedCasePageSize=pageSize;
   casePage=Math.max(0,Math.min(casePage,pageCount-1));
   const start=casePage*pageSize,pageCases=visible.slice(start,start+pageSize);
   $('cases').innerHTML=visible.length?pageCases.map(({c})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button type="button" class="secondary" data-case-id="'+e(c.id)+'" '+(selected===c.id?'aria-current="true"':'')+'>'+e([c.id,c.tenantName,c.building,c.site,steps[c.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · '))+'</button></div>').join(''):'<p class="meta case-empty">No cases match these search filters.</p>';
@@ -1248,8 +1249,8 @@ function render() {
     finally{event.target.value='';}
   };
   const c=cases.find(item=>item.id===selected);
-  if(query&&!visible.length){$('detail').innerHTML='<article><p>No cases match this reference. Check the case or tenant name.</p></article>';return;}
-  if(query&&c&&!visible.some(({c:item})=>item.id===c.id)){$('detail').innerHTML='<article><p>Select a case from the search results.</p></article>';return;}
+  if((query||stage)&&!visible.length){$('detail').innerHTML='<article><p>No cases match these search filters.</p></article>';return;}
+  if((query||stage)&&c&&!visible.some(({c:item})=>item.id===c.id)){$('detail').innerHTML='<article><p>Select a case from the current search results.</p></article>';return;}
   if(!c){
     $('detail').innerHTML='<article><h1>New snagging request</h1><p class="error" id="error" role="alert"></p>'+
       form('intake',field('client','Client')+field('site','Property / unit')+'<label>Building name<input name="building"></label>'+optionalField('tenantName','Tenant name','text','maxlength="200"')+field('contact','Requester / contact')+field('request','Request details')+
@@ -1700,4 +1701,9 @@ if(notificationSettingsForm){
     finally{button.disabled=false;}
   });
 }
+let renderedCasePageSize=0;
+window.addEventListener('resize',()=>{
+  const nextSize=casePageSize();
+  if(nextSize!==renderedCasePageSize&&!formEdited){casePage=0;render();}
+},{passive:true});
 loadNotificationSettings();
