@@ -6,7 +6,7 @@
   <title>Operations · ABFM Snagging</title>
   <meta name="theme-color" content="#313342">
   <link rel="manifest" href="/app.webmanifest">
-  <link rel="stylesheet" href="/style.css?v=case-doc-actions-20261204-1">
+  <link rel="stylesheet" href="/style.css?v=operations-create-20261204-1">
   <script defer src="/brand.js?v=case-doc-actions-20261204-1"></script>
   <script defer src="/operations.js?v=case-doc-actions-20261204-1"></script>
 </head>
@@ -20,7 +20,7 @@
     <aside>
       <h2>Quotation approvals</h2>
       <p id="syncStatus" class="meta" role="status">Loading online records…</p>
-      <button id="refresh" class="secondary" type="button">Refresh live records</button>
+      <button id="refresh" class="secondary" type="button">Refresh live records</button><details><summary>New snagging request</summary><form id="operationRequestForm"><label>Client name<input name="client" required maxlength="200"></label><label>Property / unit<input name="site" required maxlength="300"></label><label>Tenant name<input name="tenantName" maxlength="200"></label><label>Building name<input name="building" maxlength="200"></label><label>Requester / contact<input name="contact" required maxlength="200"></label><label>Request details<textarea name="request" required maxlength="5000"></textarea></label><label>Inspection CAFM task ID<input name="inspection" maxlength="100"></label><label>Reinstatement CAFM task ID<input name="reinstatement" maxlength="100"></label><button type="submit">Create request</button></form></details>
       <label for="caseSearch">Search case reference or tenant</label>
       <input id="caseSearch" type="search" placeholder="SG reference, quote reference, or tenant">
       <label for="stageFilter">Filter by stage</label>
