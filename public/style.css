@@ -603,3 +603,19 @@ body.operations-page .admin-tools[hidden]{display:none!important}
   body.operations-page>header img{width:38px;height:38px;min-width:0;flex:none}
   body.operations-page>header>div{min-width:0;overflow-wrap:anywhere}
 }
+
+/* Common action spacing for both internal workspaces, independent of workflow stage. */
+@media screen{
+  body.admin-page #detail article .case-report-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+  body.admin-page #detail article .case-report-actions:empty{display:none}
+  body.admin-page #detail article .case-report-actions>button{margin:0}
+  body.admin-page #detail article :is(.operation-form-actions,.snag-edit-actions,.assigned-snag-actions,.ops-snag-actions){gap:8px}
+}
+@media screen and (max-width:780px){
+  body.admin-page #detail article :is(.case-report-actions,.operation-form-actions,.snag-edit-actions,.assigned-snag-actions,.ops-snag-actions){display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  body.admin-page #detail article :is(.case-report-actions,.operation-form-actions,.snag-edit-actions,.assigned-snag-actions,.ops-snag-actions)>button{width:100%;min-width:0;margin:0}
+  body.admin-page #detail article form>button{width:100%;min-width:0}
+  body.admin-page #detail article>button,body.admin-page #detail article>details>button{display:block;width:100%;min-width:0;margin:8px 0}
+  body.admin-page #detail article :is(form,details,section){min-width:0;max-width:100%}
+  body.admin-page dialog>button{margin:4px 0;display:block;width:100%;min-width:0}
+}
