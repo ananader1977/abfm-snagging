@@ -1019,7 +1019,7 @@ function quotationDocument(c,tenant) {
 function supplierWcrForm(c) {
   const draft=c.wcrDraft||c.supplierWcr;
   const photoFields=c.snags.map((line,i)=>line.result==='Pass'?'':
-    '<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend>'+
+    '<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend><p class="meta">'+e(line.qty)+' '+e(line.unit)+' · '+e(line.result||'Pending')+'</p>'+photo(line.before,'Before')+photo(draft?.lines?.[i]?.after||line.after,'Saved after photo')+
     upload('after'+i,'After photo')+
     (draft?.lines[i]?.after||line.after?'<p class="meta">An after photo is saved. Choose a file to replace it.</p>':'')+
     '<label>Work completed / remarks<textarea name="work'+i+'">'+e(draft?.lines[i]?.work||'')+'</textarea></label></fieldset>').join('');
@@ -1130,16 +1130,16 @@ function report(c,type,selectedRahatiBid) {
   if(wcr)dialog.classList.add('work-completion-dialog');
   dialog.innerHTML=(inspection ? '<div class="inspection-document">'+inspectionReport(c)+'</div>' : rfqDocument ? '<div class="inspection-document">'+inspectionReport(c,true)+'</div>' : rahatiPreview ? rahatiQuotationDocument(clientPreview,rahatiBid.reference,clientPreviewRates,rahatiBid.template||'detailed',[],true) : quote ? quotationDocument(c,tenant) : wcr ? workCompletionReport(c) : '<h2>'+type+'</h2><p>Client '+e(c.client)+' · Location '+e(c.site)+' · Task ID '+e(c.inspection||c.id)+'</p>'+
     rows(heads,lines))+
-    (inspection?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
-    (quote&&c.step<7?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
+    (inspection&&!(operationsMode&&[3,9].includes(c.step))?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
+    (quote&&c.step<7&&!(operationsMode&&[3,9].includes(c.step))?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
     '<button class="print">Print / Save PDF</button> '+(quote?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
     '<button class="dismiss secondary">Close</button>';
   document.body.append(dialog);
   dialog.querySelector('.print').onclick=()=>rahatiPreview&&rahatiBid?printRahatiQuotation(clientPreview,rahatiBid.reference,'Client',rahatiBid.template||'detailed'):window.print();
-  if(inspection)attachInspectionEditor(dialog,c);
+  if(inspection&&!(operationsMode&&[3,9].includes(c.step)))attachInspectionEditor(dialog,c);
   if(quote){
     dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotationFields(c,tenant).reference+'-'+(tenant?'Tenant':'DP-World')+'-Quotation',c,tenant);
-    if(c.step<7)attachQuotationEditor(dialog,c,tenant);
+    if(c.step<7&&!(operationsMode&&[3,9].includes(c.step)))attachQuotationEditor(dialog,c,tenant);
   }
   dialog.querySelector('.dismiss').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
@@ -1326,6 +1326,7 @@ function render() {
     }); return;
   }
   const earlyInspection=c.step===0||c.step===1;
+  const locked=operationsMode&&[3,9].includes(c.step);
   let panel='';
   if(c.step===0)panel=form('assign',field('engineer','ABFM Engineer')+optionalField('engineerEmail','Additional engineer email (optional)','email')+field('date','Inspection date','date'),'Assign inspection');
   if(c.step===1)panel=form('snag',select('scopeType','Line item type',['BOQ item','Non-BOQ item'])+
@@ -1369,20 +1370,20 @@ function render() {
   if(c.step===7)panel=form('authorize',field('approval','Client approval reference')+field('order','PO / work order')+field('ordered','Order confirmation date','date')+
     (duration(total(c))===null?field('days','Agreed calendar days','number','min="1" step="1"'):'<p>Maximum '+duration(total(c))+' days from order confirmation</p>'),'Record approval and authorize work');
   if(c.step===8)panel=form('start',field('started','Actual start date','date'),'Start execution');
-  if(c.step===9)panel=supplierWcrForm(c);
+  if(c.step===9)panel=locked?'<section><h2>Work in progress</h2><p class="status">Locked · Under '+e(c.award||'supplier')+'</p><p class="meta">Read-only until the supplier submits the work completion report.</p>'+caseRows(['Reference','Scope of work','Qty','Before photo','After photo','Verification'],c.snags.map(s=>[e(s.ref),e(s.description),e(s.qty)+' '+e(s.unit),photo(s.before,'Before'),photo(s.after,'After'),e(s.result||'Pending')]))+'</section>':supplierWcrForm(c);
   if(c.step===10)panel=form('verify',field('inspector','Reinspecting ABFM Engineer','text','value="'+e(c.engineer||'')+'"')+
     field('inspectionDate','Date of inspection','date')+field('engineerSign','ABFM Engineer signature (type full name)')+
     upload('engineerSignImage','Handwritten signature (optional)')+c.snags.map((s,i)=>s.result==='Pass'?'':select('result'+i,'Decision · '+e(s.ref),['Pass','Failed','Partial'])).join('')+'<label>Engineer remarks<textarea name="remarks"></textarea></label>','Record verification');
-  if(c.step===3)panel=adminRfqIssuedView(c);
+  if(c.step===3)panel=(locked?'<p class="status">Locked · Under Rahati Bayti</p>':'')+adminRfqIssuedView(c);
   const rollbackPanel=!operationsMode&&c.step>0
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
   const summary=[c.id,c.tenantName,c.building,c.client,c.contact].filter(value=>value&&value!==c.site);
   const cafmTasks=[...new Set([c.inspection,c.reinstatement].filter(Boolean))];
-  const pricing=c.step!==4&&c.bids.length?(earlyInspection
+  const pricing=c.step!==4&&c.step!==9&&c.bids.length?(earlyInspection
     ?'<details><summary>Supplier rate comparison</summary>'+bidComparison(c,true)+'</details>'
     :'<h3>Supplier rate comparison</h3>'+bidComparison(c)):'';
-  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+
+  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+(locked?'':caseInformationEditor(c))+
     '<p class="meta">'+[...new Set(summary)].map(e).join(' · ')+'</p>'+
     (c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+
     (c.request?'<p>'+e(c.request)+'</p>':'')+
@@ -1391,7 +1392,7 @@ function render() {
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+
     (earlyInspection?'<h2>Inspection</h2>':'')+panel+
     (earlyInspection?'<h3>Snag items</h3>':'')+
-    (c.snags.length&&c.step!==3&&c.step!==4?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
+    (c.snags.length&&c.step!==3&&c.step!==4&&c.step!==9?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
     pricing+
     (c.step===5?'<details><summary>Documents and quotations</summary>':'')+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+

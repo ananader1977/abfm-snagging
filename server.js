@@ -572,6 +572,7 @@ async function stateApi(req,res,pathname,session){
         continue;
       }
       const next=c.step,from=old.step;
+      if([3,9].includes(from))return respondJson(res,403,{error:'This case is locked for Operations while assigned to the supplier.'});
       const noWork=(from===1||from===2)&&next===11&&c.noWork===true&&!c.snags?.length;
       const reject=from===5&&next===4&&c.quoteResubmissionRequested===true&&!c.award;
       const reapproval=from===6&&next===5&&!isDeepStrictEqual(c.quotationDetails,old.quotationDetails);

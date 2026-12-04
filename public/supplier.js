@@ -174,7 +174,7 @@
       '<label>Report remarks<textarea name="remarks">'+e(draft.remarks)+'</textarea></label>'+
       '<label>Supplier signature (type full name)<input name="signer" value="'+e(draft.signature.name)+'"></label>'+
       '<label>Upload handwritten signature (optional)<input type="file" name="signatureImage" accept="image/jpeg,image/png,image/webp"></label>'+
-      record.items.map((line,i)=>line.result==='Pass'?'':'<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend>'+
+      record.items.map((line,i)=>line.result==='Pass'?'<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend><p>Verified · Pass</p></fieldset>':'<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend><p class="meta">'+e(line.qty)+' '+e(line.unit)+'</p>'+photo(line.before,'Before')+photo(draft.lines[i].after||line.after,'Saved after photo')+
         '<label>After photo<input type="file" name="after'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+
         (draft.lines[i].after?'<p>After photo is saved.</p>':'')+
         '<label>Work completed / remarks<textarea name="work'+i+'">'+e(draft.lines[i].work)+'</textarea></label></fieldset>').join('')+
@@ -291,7 +291,7 @@
     detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<h2>Workflow stages</h2>'+workflow+banner+
       (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
       signedWcr+
-      (record.stage==='quotation'?quotationForm(record,c):caseRows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
+      (record.stage==='quotation'?quotationForm(record,c):record.stage==='reinspection'?'':caseRows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
         i+1,(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
         e(line.ref),e(line.description),e(line.unit),line.qty,photo(line.before,'Before')
       ])))+(record.stage==='reinspection'?reinspectionForm(record,c):
