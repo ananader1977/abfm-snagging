@@ -26,7 +26,7 @@ function applySupplierAction(c,user,body,now=new Date()) {
     });
     if(suppliedCustomerRates.length!==c.snags.length||c.snags.some((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'),rate=customerRates[index];
-      return nonBoq&&(!Number.isFinite(rate)||rate<=0||rate>1e8||cents(rate)/100!==rate);
+      return nonBoq&&(!Number.isFinite(rate)||rate<0||rate>1e8||cents(rate)/100!==rate);
     })){
       throw new StorageError(400,'Enter a valid proposed client price for every Non-BOQ line.');
     }
