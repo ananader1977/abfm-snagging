@@ -1470,12 +1470,13 @@ function render() {
   bind('no-work',()=>{c.published=true;c.noWork=true;log(c,'No reinstatement required');move(c,11);});
   bind('rfq',v=>{
     for(const snag of c.snags){
-      if(snag.source==='Non-BOQ')continue;
-      if(Number.isFinite(snag.budget)&&Number.isFinite(snag.rate))continue;
+      if(isNonBoq(snag))continue;
       const line=catalog.find(item=>item.ref===snag.ref);
-      if(!Number.isFinite(snag.budget))snag.budget=line?.budget??null;
-      if(!Number.isFinite(snag.rate))snag.rate=line?.rate??null;
-      if(!Number.isFinite(snag.budget)||!Number.isFinite(snag.rate))throw Error(snag.ref+' needs a numeric Vendor Budget and ABFM BOQ Price before RFQ. Correct the workbook and reimport it.');
+      if(!line)throw Error(snag.ref+' is not in the current BOQ. Reimport the latest BOQ or reselect this snag before RFQ.');
+      snag.budget=line.budget;
+      snag.rate=line.rate;
+      if(!Number.isFinite(snag.budget)||!Number.isFinite(snag.rate))throw Error(snag.ref+' has no numeric Vendor Budget or ABFM BOQ Price in the current BOQ. Check the workbook row and reimport it.');
+      if(line.serial)snag.serial=line.serial;
     }
     c.rfq=v;
     move(c,3);
