@@ -207,10 +207,8 @@ function renderAssigned(message){
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
   const workflow='<ol class="steps">'+stageNames.map((label,index)=>'<li'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
-  const caseInfo='<p class="meta">'+[record.id,record.client,record.contact].filter(Boolean).map(e).join(' · ')+'</p>'+
-    '<details class="supplier-case-details"><summary>Case details</summary><p><strong>Building name:</strong> '+e(record.building||record.site||'—')+'</p>'+
-    '<p><strong>Tenant name:</strong> '+e(record.tenantName||'—')+'</p>'+
-    '<p><strong>Quotation reference:</strong> '+e(record.quotationReference||'—')+'</p>'+
+  const caseInfo='<p class="meta">'+[record.id,record.client,record.contact,record.building||record.site,record.tenantName].filter(Boolean).map(e).join(' · ')+'</p>'+
+    '<details class="supplier-case-details"><summary>Case details</summary><p><strong>Quotation reference:</strong> '+e(record.quotationReference||'—')+'</p>'+
     '<p><strong>Request:</strong> '+e(record.request||'—')+'</p>'+
     '<p><strong>CAFM:</strong> '+e(record.inspection||'—')+(record.reinstatement?' / '+e(record.reinstatement):'')+'</p></details>';
   detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<h2>Workflow stages</h2>'+workflow+banner+
