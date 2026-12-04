@@ -305,6 +305,20 @@ async function load(manual=false){
   finally{$('refresh').disabled=false;}
 }
 $('refresh').addEventListener('click',()=>load(true));
+const installApp=$('installApp');
+if(installApp){
+  let installPrompt;
+  const hideInstall=()=>{installApp.hidden=true;installPrompt=null;};
+  if(window.matchMedia('(display-mode: standalone)').matches||navigator.standalone)hideInstall();
+  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
+  window.addEventListener('appinstalled',hideInstall);
+  installApp.onclick=async()=>{
+    if(installPrompt){const prompt=installPrompt;installPrompt=null;await prompt.prompt();if((await prompt.userChoice).outcome==='accepted')hideInstall();return;}
+    const help=document.createElement('dialog');help.className='install-help';help.setAttribute('aria-labelledby','install-title');
+    help.innerHTML='<h2 id="install-title">Install ABFM Snagging</h2><p><strong>iPhone or iPad:</strong> Open the site in Safari. Tap Share, then Add to Home Screen.</p><p><strong>Android, Windows or Mac:</strong> Open the site in Chrome or Edge and choose Install app or Add to Home Screen from the browser menu.</p><button type="button">Close</button>';
+    document.body.append(help);help.querySelector('button').onclick=()=>help.close();help.addEventListener('close',()=>help.remove(),{once:true});help.showModal();
+  };
+}
 if(globalThis.brand?.abfm)$('abfm').src=globalThis.brand.abfm;
 load();
 setInterval(()=>{if(!document.hidden&&!creatingRequest)load();},15000);
