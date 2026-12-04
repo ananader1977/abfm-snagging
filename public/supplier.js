@@ -66,8 +66,7 @@
         (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED; enter 0 if not quoting)</span><input name="customerRate'+i+'" type="number" min="0" max="100000000" step=".01" required></label>':'');
       return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
     });
-    const lineTable=rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines)
-      .replace('<div class="wide">','<div class="wide supplier-quote-lines">').replace('<table>','<table class="supplier-rate-table">');
+    const lineTable=caseRows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines,true);
     return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+quoteTerms+
       lineTable+
       '<label class="manual-quotation-upload">Attach your quotation in Rahati’s format (PDF or Excel; required before submission)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><small class="manual-quotation-help">This file is saved for reference and can be downloaded alongside the actual-cost and client-price quotations.</small>'+
@@ -292,7 +291,7 @@
     detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<h2>Workflow stages</h2>'+workflow+banner+
       (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
       signedWcr+
-      (record.stage==='quotation'?quotationForm(record,c):rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
+      (record.stage==='quotation'?quotationForm(record,c):caseRows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
         i+1,(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
         e(line.ref),e(line.description),e(line.unit),line.qty,photo(line.before,'Before')
       ])))+(record.stage==='reinspection'?reinspectionForm(record,c):

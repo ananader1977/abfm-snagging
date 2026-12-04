@@ -163,6 +163,15 @@ const upload = (name,label) => '<div class="photo-input-options"><label>'+e(labe
 const selectedPhoto = (values,name) => values[name+'Camera']?.size ? values[name+'Camera'] : values[name];
 const rows = (head,data) => '<div class="wide"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 
+function caseRows(headings,data,rateEntry=false){
+  const headers=headings.map(label=>'<th scope="col" role="columnheader">'+e(label)+'</th>').join('');
+  const body=data.map(row=>'<tr role="row">'+row.map((value,index)=>
+    '<td role="cell"><span class="case-field-label" aria-hidden="true">'+e(headings[index])+'</span>'+value+'</td>'
+  ).join('')+'</tr>').join('');
+  return '<div class="wide case-data'+(rateEntry?' supplier-quote-lines':'')+'"><table role="table"'+
+    (rateEntry?' class="supplier-rate-table"':'')+'><thead role="rowgroup"><tr role="row">'+headers+
+    '</tr></thead><tbody role="rowgroup">'+body+'</tbody></table></div>';
+}
 const activeBoq=()=>catalog||[];
 const cents = value => Math.round(value * 100);
 const readRate = value => {
@@ -1138,7 +1147,7 @@ function bidComparison(c, useSnagNumbers=false) {
   const summary=uplift?'<p>Combined Rahati actual cost '+money(uplift.budget/100)+' · Combined customer selling '+money(uplift.selling/100)+' · '+((uplift.selling/uplift.budget-1)*100).toFixed(2)+'% uplift'+(uplift.meets?' · Meets 21% rule':' · Below 21% rule')+'</p>':'';
   const notice=latest?rahatiBudgetNotice(c,latest.rates,c.snags.map(s=>vendorBudget(s,activeBoq())),latest.customerRates||[]):null;
   const flag=notice?'<p class="'+(notice.over?'error':'meta')+'">Combined target check: '+e(notice.text)+'</p>':'';
-  return summary+flag+rows(['Supplier / quotation',useSnagNumbers?'Snag No.':'ABFM Ref.','Vendor Budget','Rahati actual cost / unit','ABFM BOQ Price','Rahati proposed customer price / unit','Pricing check'],c.bids.flatMap(b=>c.snags.map((s,i)=>{
+  return summary+flag+caseRows(['Supplier / quotation',useSnagNumbers?'Snag No.':'ABFM Ref.','Vendor Budget','Rahati actual cost / unit','ABFM BOQ Price','Rahati proposed customer price / unit','Pricing check'],c.bids.flatMap(b=>c.snags.map((s,i)=>{
     const rate=b.rates[i], proposed=customerPrice(b,i), changed=b.supplier==='Rahati Bayti'&&changedRate(s,rate);
     const quoteRate=changed?'<strong class="error">'+money(rate)+' · Changed</strong>':money(rate);
     return [e(b.supplier+' / '+b.reference),useSnagNumbers?i+1:e(s.ref),Number.isFinite(s.budget)?money(s.budget):'Review',quoteRate,
@@ -1184,7 +1193,7 @@ function adminRfqIssuedView(c){
   return '<section class="admin-rfq-issued"><h3>RFQ issued to Rahati Bayti</h3>'+
     (c.tenantName?'<p><strong>Tenant name:</strong> '+e(c.tenantName)+'</p>':'')+
     '<p class="meta">Review the same confirmed scope, quantities and photos issued to Rahati.</p>'+
-    rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],lines)+'</section>';
+    caseRows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],lines)+'</section>';
 }
 function caseSearchText(c){
   const snagTerms=(c.snags||[]).flatMap(item=>[item.ref,item.description,item.notes]);
@@ -1289,7 +1298,7 @@ function render() {
       const nonBoqPriceFields=c.snags.map((snag,i)=>snag.source==='Non-BOQ'
         ?field('sell'+i,'ABFM selling price · '+e(snag.ref),'number','min="0.01" max="100000000" step=".01" value="'+(Number.isFinite(snag.rate)?snag.rate:'')+'"')
         :'').join('');
-      panel+=rows(['Supplier','Reference','Bid total'],c.bids.map(b=>[e(b.supplier),e(b.reference),money(b.total)]))+
+      panel+=caseRows(['Supplier','Reference','Bid total'],c.bids.map(b=>[e(b.supplier),e(b.reference),money(b.total)]))+
         form('award',nonBoqPriceFields+'<label>Award recommendation<select name="bid">'+c.bids.map((b,i)=>'<option value="'+i+'">'+e(b.supplier+' · '+b.reference)+'</option>').join('')+'</select></label>'+field('reason','Award justification'),'Send to CS approval');
     }
   }
@@ -1320,7 +1329,7 @@ function render() {
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+
     (earlyInspection?'<h2>Inspection</h2>':'')+panel+
     (earlyInspection?'<h3>Snag items</h3>':'')+
-    (c.snags.length&&c.step!==3?rows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
+    (c.snags.length&&c.step!==3?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
     pricing+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
     (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+

@@ -65,12 +65,35 @@ function openOperationInspectionReport(record,rfq=false){
   document.body.append(dialog);dialog.querySelector('.print').onclick=()=>window.print();dialog.querySelector('.dismiss').onclick=()=>dialog.close();
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.showModal();
 }
+function labelCaseTable(table){
+  table.setAttribute('role','table');
+  const headings=Array.from(table.tHead.rows[0].cells);
+  table.tHead.setAttribute('role','rowgroup');
+  table.tHead.rows[0].setAttribute('role','row');
+  headings.forEach(heading=>{
+    heading.scope='col';
+    heading.setAttribute('role','columnheader');
+  });
+  for(const body of table.tBodies){
+    body.setAttribute('role','rowgroup');
+    for(const row of body.rows){
+      row.setAttribute('role','row');
+      Array.from(row.cells).forEach((cell,index)=>{
+        cell.setAttribute('role','cell');
+        const label=node('span',headings[index].textContent,'case-field-label');
+        label.setAttribute('aria-hidden','true');
+        cell.prepend(label);
+      });
+    }
+  }
+}
+
 function renderConfirmedSnagTable(article,record){
   if(record.step!==2)return;
   const lines=Array.isArray(record.snags)?record.snags:[];
   if(lines.length){
     const section=node('section');section.className='confirmed-snag-summary';
-    const wrap=node('div');wrap.className='wide';
+    const wrap=node('div',undefined,'wide case-data');
     const table=document.createElement('table'),head=document.createElement('thead'),headRow=document.createElement('tr');
     ['Line type','Reference','Scope','Qty','Evidence','Verification','Actions'].forEach(label=>headRow.append(node('th',label)));
     head.append(headRow);table.append(head);
@@ -118,7 +141,7 @@ function renderConfirmedSnagTable(article,record){
       });
       remove.addEventListener('click',async()=>{if(!window.confirm('Delete '+(line.ref||'this snag point')+' from the confirmed snag list?'))return;remove.disabled=true;try{await submitOperationAction(record,'delete-snag',index);}catch(error){$('syncStatus').textContent=error.message;remove.disabled=false;}});
     });
-    table.append(body);wrap.append(table);section.append(wrap);article.append(section);
+    table.append(body);labelCaseTable(table);wrap.append(table);section.append(wrap);article.append(section);
   }
   const actions=node('div');actions.className='case-report-actions';
   if(record.published||lines.length){const inspection=node('button','Inspection report');inspection.type='button';inspection.onclick=()=>openOperationInspectionReport(record,false);actions.append(inspection);}
@@ -507,7 +530,8 @@ function render(){
       body.append(row);
     });
     table.append(body);
-    const tableWrap=node('div',undefined,'wide');
+    labelCaseTable(table);
+    const tableWrap=node('div',undefined,'wide case-data');
     tableWrap.append(table);
     section.append(tableWrap);
     if(bid.manualAttachment?.data){

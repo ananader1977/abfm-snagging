@@ -236,22 +236,6 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .supplier-rate-table th:nth-child(8){width:24%}
 .supplier-rate-table .supplier-rate-field{min-width:0}
 .supplier-rate-table .supplier-rate-field input{min-width:0}
-@media(max-width:780px){
-  .supplier-rate-table,.supplier-rate-table tbody{display:block;width:100%}
-  .supplier-rate-table thead{display:none}
-  .supplier-rate-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;padding:8px 0;border-bottom:1px solid #dfe1e7}
-  .supplier-rate-table tbody td{display:block;min-width:0;border:0;padding:4px}
-  .supplier-rate-table tbody td:nth-child(4),.supplier-rate-table tbody td:nth-child(7),.supplier-rate-table tbody td:nth-child(8){grid-column:1/-1}
-  .supplier-rate-table tbody td::before{display:block;font-size:.75rem;font-weight:700;color:#505565}
-  .supplier-rate-table tbody td:nth-child(1)::before{content:"Snag no."}
-  .supplier-rate-table tbody td:nth-child(2)::before{content:"Type"}
-  .supplier-rate-table tbody td:nth-child(3)::before{content:"Reference"}
-  .supplier-rate-table tbody td:nth-child(4)::before{content:"Scope of work"}
-  .supplier-rate-table tbody td:nth-child(5)::before{content:"Unit"}
-  .supplier-rate-table tbody td:nth-child(6)::before{content:"Qty"}
-  .supplier-rate-table tbody td:nth-child(7)::before{content:"Before photo"}
-  .supplier-rate-table tbody td:nth-child(8)::before{content:"Rahati rate"}
-}
 
 /* Operations layout: constrain both columns and preserve full-page scrolling */
 .operations-page{min-height:100vh;overflow-x:hidden;overflow-y:auto}
@@ -416,11 +400,11 @@ body.admin-page #detail{min-width:0}
 }
 
 /* Phone layout for the case workspaces. Keep printable documents at their own sizes. */
-@media screen and (max-width:600px){
+@media screen and (max-width:720px){
   body:is(.admin-page,.operations-page,.supplier-page) main{
-    width:calc(100% - 20px);
+    width:calc(100% - 12px);
     gap:10px;
-    margin:10px auto 20px;
+    margin:8px auto 20px;
   }
 
   body:is(.admin-page,.operations-page,.supplier-page) .case-browser,
@@ -472,8 +456,25 @@ body.admin-page #detail{min-width:0}
   main>section>article h1{font-size:1.5rem}
   main>section>article :is(form,fieldset){min-width:0;max-width:100%}
   main>section>article :is(input,select,textarea){min-width:0;max-width:100%}
-  main>section>article .wide{max-width:100%;overflow-x:auto}
-  main>section>article .wide>table:not(.supplier-rate-table){min-width:38rem}
+  main>section>article .wide{max-width:100%}
+  main>section>article :is(.case-report-actions,.operation-form-actions,.snag-edit-actions,.assigned-snag-actions){
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+  }
+  main>section>article :is(.case-report-actions,.operation-form-actions,.snag-edit-actions,.assigned-snag-actions) button{
+    width:100%;
+    min-height:44px;
+    height:auto;
+    white-space:normal;
+  }
+  main>section>article :is(input,select,textarea){font-size:1rem}
+  main>section>article :is(form,fieldset) > :is(label,button){min-width:0}
+  main>section>article :is(form,fieldset)>button[type="submit"]{min-height:44px}
+  main>section>article :is(.ops-snag-edit-form,.snag-edit-inline-fields,.supplier-quotation-terms){
+    grid-template-columns:minmax(0,1fr);
+  }
+  main>section>article .steps{gap:4px}
+  main>section>article img{max-width:100%;height:auto}
 }
 
 @media screen and (max-width:520px){
@@ -507,4 +508,49 @@ body.admin-page #detail{min-width:0}
     padding:6px 10px;
     font-size:.8125rem;
   }
+}
+
+/* Keep one set of values and controls in both table layouts. */
+.case-field-label{display:none}
+@media screen and (max-width:780px){
+  .case-data>table,.case-data>table>tbody{
+    display:block;
+    width:100%;
+    min-width:0;
+  }
+  .case-data>table>thead{
+    position:absolute;
+    width:1px;
+    height:1px;
+    padding:0;
+    overflow:hidden;
+    clip-path:inset(50%);
+    white-space:nowrap;
+  }
+  .case-data>table>tbody>tr{
+    display:block;
+    margin:0 0 12px;
+    padding:4px 12px;
+    border:1px solid #dfe1e7;
+    border-radius:10px;
+    background:#fafafc;
+  }
+  .case-data>table>tbody>tr>td{
+    display:block;
+    width:100%;
+    min-width:0;
+    padding:8px 0;
+    overflow-wrap:anywhere;
+    border:0;
+  }
+  .case-data>table>tbody>tr>td+td{border-top:1px solid #e6e7ed}
+  .case-data .case-field-label{
+    display:block;
+    margin:0 0 3px;
+    color:#505565;
+    font-size:.8125rem;
+    font-weight:700;
+  }
+  .case-data .supplier-rate-field{margin:6px 0}
+  .case-data .supplier-rate-field input{min-height:44px}
 }
