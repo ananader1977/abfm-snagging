@@ -170,6 +170,11 @@ const readRate = value => {
   const rate = Number(normalized);
   return Number.isFinite(rate) && rate <= 100000000 ? cents(rate)/100 : null;
 };
+function readVendorBudget(value){
+  const text=String(value??'').trim();
+  const amounts=text.match(/\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g)||[];
+  return readRate(amounts.length>1?amounts.at(-1):text);
+}
 async function xlsxParts(file) {
   if (!file?.size || file.size > 5000000) throw Error('Choose an Excel workbook under 5 MB.');
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -221,7 +226,7 @@ async function importBoq(file) {
     const qualified=ref.startsWith(source+' - ')?ref:source+' - '+ref;
     if(seen.has(qualified))throw Error('Duplicate BOQ reference: '+qualified);
     seen.add(qualified);
-    catalog.push({ref:qualified,description,unit:value('Unit'),budget:readRate(value('Vendor Budget')),rate:readRate(value('ABFM BOQ Price'))});
+    catalog.push({ref:qualified,description,unit:value('Unit'),budget:readVendorBudget(value('Vendor Budget')),rate:readRate(value('ABFM BOQ Price'))});
   }
   if(!catalog.length || !catalog.some(line=>line.rate!==null&&line.budget!==null))throw Error('The workbook contains no usable rate pairs.');
   return catalog;
