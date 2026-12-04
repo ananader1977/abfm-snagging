@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const stages=['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
-let state=null,revision=null,selected=null,creatingRequest=false;
+let state=null,revision=null,selected=null,creatingRequest=false,rahatiLookupTimer=null,rahatiLookupSequence=0;
 const money=value=>new Intl.NumberFormat('en-AE',{style:'currency',currency:'AED'}).format(value);
 const isRahati=value=>{const name=String(value||'').toLowerCase().replace(/[^a-z]/g,'');return name==='rahati'||(name.includes('rahati')&&(name.includes('bayti')||name.includes('baiti')));};
 function rahatiQuotations(record){const result=(record.bids||[]).filter(bid=>isRahati(bid.supplier));const selected=record.award&&isRahati(record.award)?record.bids?.[record.awardedBid]:null;if(selected&&!result.includes(selected))result.push(selected);return result;}
@@ -103,6 +103,22 @@ function render(){
   );
   if(selected&&!visible.some(record=>record.id===selected))selected=null;
   if(!visible.length)list.append(node('p',query?'No cases match this reference.':selectedStage?'No cases in this stage.':'No cases available.','meta'));
+  if(query.length>=2){
+    const seq=++rahatiLookupSequence;
+    clearTimeout(rahatiLookupTimer);
+    rahatiLookupTimer=setTimeout(async()=>{
+      try{
+        const response=await fetch('/api/operations-rahati-search?q='+encodeURIComponent(query),{cache:'no-store'});
+        const result=await response.json().catch(()=>null);
+        if(!response.ok||seq!==rahatiLookupSequence||$('caseSearch').value.trim().toLocaleLowerCase()!==query)return;
+        const matches=result?.records||[];
+        if(!matches.length)return;
+        list.append(node('h3','Cases assigned to Rahati Bayti'));
+        matches.forEach(record=>list.append(node('p',(record.site||'Property')+(record.building?' · '+record.building:'')+(record.tenantName?' · '+record.tenantName:'')+' · '+record.id+' · Under Rahati Bayti','status')));
+      }catch{}
+    },250);
+  }else{rahatiLookupSequence++;clearTimeout(rahatiLookupTimer);}
+
   for(const record of visible){
     const quoteReady=rahatiQuotations(record).length>0;
     const button=node('button',(record.site||'Property')+(record.building?' · '+record.building:'')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');

@@ -246,6 +246,16 @@ async function stateApi(req,res,pathname,session){
     if(!account||account.role==='client')return respondJson(res,403,{error:'This account is disabled.'});
     identity=account;
   }
+  if(pathname==='/api/operations-rahati-search'&&req.method==='GET'){
+    if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can search cases assigned to Rahati Bayti.'});
+    const query=String(new URL(req.url,'http://localhost').searchParams.get('q')||'').trim().toLocaleLowerCase();
+    if(query.length<2)return respondJson(res,200,{records:[]});
+    const {state}=await storage.get();
+    const records=state.cases.filter(record=>[3,9].includes(record.step)&&
+      [record.id,record.site,record.building,record.tenantName,record.client,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query))
+      .map(record=>({id:record.id,site:record.site,building:record.building||'',tenantName:record.tenantName||'',step:record.step,assignment:'Under Rahati Bayti'}));
+    return respondJson(res,200,{records});
+  }
   if(pathname==='/api/notification-settings'&&req.method==='GET'){
     if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can view notification settings.'});
     return respondJson(res,200,{settings:await getNotificationSettings(),smtpConfigured:Boolean(smtpPass)});

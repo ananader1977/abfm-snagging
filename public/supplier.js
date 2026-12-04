@@ -1,7 +1,7 @@
 'use strict';
 
 let supplierState={revision:null,records:[]};
-let openCase,supplierFormEdited=false;
+let openCase,supplierFormEdited=false,supplierCaseLimit=10,supplierLastSearch='';
 document.addEventListener('input',event=>{if(event.target.closest('form'))supplierFormEdited=true;});
 const showError=message=>{
   const target=$('supplierError');
@@ -182,18 +182,20 @@ function renderAssigned(message){
   const list=$('supplierCases');
   const stageNames=['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
   const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
-  search.oninput=()=>renderAssigned(message);
-  const visible=supplierState.records.filter(record=>[record.id,record.tenantName,record.building,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
+  search.oninput=()=>{supplierCaseLimit=10;supplierLastSearch=search.value.trim();renderAssigned(message);};
+  if(supplierLastSearch!==search.value.trim()){supplierCaseLimit=10;supplierLastSearch=search.value.trim();}
+  const visible=supplierState.records.filter(record=>[record.id,record.tenantName,record.building,record.site,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
   if(openCase&&!visible.some(record=>record.id===openCase))openCase=null;
   list.replaceChildren();
   if(!visible.length)list.append(Object.assign(document.createElement('p'),{textContent:query?'No cases match this reference.':'No cases available.',className:'meta'}));
-  for(const record of visible){
+  for(const record of visible.slice(0,supplierCaseLimit)){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
-    button.textContent='Building: '+(record.building||record.site||'—')+' · Tenant: '+(record.tenantName||'—')+' · '+record.id+' · '+(stageNames[record.step]||'Case');
+    button.textContent=[record.id,record.tenantName,record.building,record.site,stageNames[record.step]||'Case'].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · ');
     button.onclick=()=>{openCase=record.id;renderAssigned('');};
     list.append(button);
   }
+  if(visible.length>supplierCaseLimit){const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent='Show more to load more cases';more.onclick=()=>{supplierCaseLimit+=10;renderAssigned(message);};list.append(more);}
   const record=visible.find(row=>row.id===openCase);
   const detail=$('supplierDetail');
   const banner='<p role="status">'+e(message)+'</p><p id="supplierError" class="error" role="alert"></p>';
@@ -202,12 +204,6 @@ function renderAssigned(message){
     inspection:record.inspection,reinstatement:record.reinstatement,request:record.request,quotationReference:record.quotationReference,
     order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rahatiQuotationDetails:record.quotations?.at(-1)?.details||{},rfq:{instructions:record.instructions,deadline:record.deadline}};
   const stageTitle=stageNames[record.step]||'Case';
-  const quotationCards=(record.quotations||[]).map((quotation,index)=>
-    '<section class="supplier-submitted-quote"><h2>Rahati quotation · '+e(quotation.reference)+(index===record.quotations.length-1&&record.quotations.length>1?' · Latest submission':'')+'</h2>'+
-    '<p>Actual cost total: '+money(quotation.total)+' · Client price total: '+money(quotation.customerTotal||0)+'</p>'+
-    '<button type="button" class="view-supplier-quote" data-quote="'+index+'" data-view="actual">View actual-cost quotation</button> '+
-    '<button type="button" class="view-supplier-quote" data-quote="'+index+'" data-view="client">View client-price quotation</button> '+
-    (quotation.manualAttachment?.data?'<button type="button" class="download-manual-quote secondary" data-quote="'+index+'">Download manual quotation</button>':'')+'</section>').join('');
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
   const workflow='<ol class="steps">'+stageNames.map((label,index)=>'<li'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
@@ -219,7 +215,7 @@ function renderAssigned(message){
     '<p><strong>CAFM:</strong> '+e(record.inspection||'—')+(record.reinstatement?' / '+e(record.reinstatement):'')+'</p>';
   detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<p>Current stage: <strong>'+e(stageTitle)+'</strong></p><h2>Workflow stages</h2>'+workflow+banner+
     (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
-    (record.quotations?.length?quotationCards:'')+signedWcr+
+    signedWcr+
     (record.stage==='quotation'?quotationForm(record,c):rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
       i+1,(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
       e(line.ref),e(line.description),e(line.unit),line.qty,photo(line.before,'Before')
