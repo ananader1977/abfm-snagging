@@ -175,7 +175,7 @@
       '<label>Supplier signature (type full name)<input name="signer" value="'+e(draft.signature.name)+'"></label>'+
       '<label>Upload handwritten signature (optional)<input type="file" name="signatureImage" accept="image/jpeg,image/png,image/webp"></label>'+
       record.items.map((line,i)=>line.result==='Pass'?'<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend><p>Verified · Pass</p></fieldset>':'<fieldset><legend>'+e(line.ref)+' · '+e(line.description)+'</legend><p class="meta">'+e(line.qty)+' '+e(line.unit)+'</p>'+photo(line.before,'Before')+photo(draft.lines[i].after||line.after,'Saved after photo')+
-        '<label>After photo<input type="file" name="after'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+
+        upload('after'+i,'After photo')+
         (draft.lines[i].after?'<p>After photo is saved.</p>':'')+
         '<label>Work completed / remarks<textarea name="work'+i+'">'+e(draft.lines[i].work)+'</textarea></label></fieldset>').join('')+
       '<button type="button" id="supplierWcrPreview">Save draft and preview WCR</button><button type="submit">Submit Work Completion Report to ABFM</button></form>';
@@ -379,7 +379,7 @@
         reference:fields.get('reference'),remarks:fields.get('remarks'),signer:fields.get('signer'),
         signatureImage:fields.get('signatureImage')?.size?await readPhoto(fields.get('signatureImage')):null,
         lines:await Promise.all(record.items.map(async (_,i)=>{
-          const file=fields.get('after'+i);
+          const file=selectedPhoto(Object.fromEntries(fields),'after'+i);
           return {work:fields.get('work'+i)??draft.lines[i].work,after:file?.size?await readPhoto(file):null};
         }))
       });
