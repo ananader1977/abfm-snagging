@@ -578,3 +578,28 @@ body.admin-page #detail{min-width:0}
     grid-template-columns:minmax(0,1fr);
   }
 }
+
+/* Shared Operations workspace: no reserved Admin deletion column. */
+body.operations-page .case-row{grid-template-columns:minmax(0,1fr);gap:0}
+body.operations-page .case-row>button{grid-column:1/-1}
+body.operations-page .admin-tools[hidden]{display:none!important}
+@media screen and (max-width:780px){
+  body.operations-page main{width:calc(100% - 12px);max-width:100%;min-width:0;grid-template-columns:minmax(0,1fr);min-height:0;margin:8px auto 20px}
+  body.operations-page main>section,body.operations-page #detail article{min-width:0;max-width:100%;width:100%}
+  body.operations-page .case-browser-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body.operations-page .case-browser-controls label{grid-column:1/-1;min-width:0}
+  body.operations-page .case-grid{--case-columns:1;grid-template-columns:minmax(0,1fr)}
+  body.operations-page #detail article .case-data{width:100%;min-width:0;max-width:100%;overflow-x:visible}
+  body.operations-page #detail article .case-data table{min-width:0;max-width:100%;width:100%}
+  body.operations-page #detail article .steps li{max-width:100%;overflow-wrap:anywhere}
+  body.operations-page #detail article :is(form,details,section){min-width:0;max-width:100%}
+  body.operations-page #detail article .case-report-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  body.operations-page #detail article .case-report-actions button{width:100%;min-width:0;margin:0}
+  body.operations-page #detail article form>button{width:100%;min-width:0}
+  body.operations-page #detail article>button,body.operations-page #detail article>details>button{display:block;width:100%;margin:8px 0}
+}
+@media screen and (max-width:520px){
+  body.operations-page>header{grid-template-columns:38px minmax(0,1fr) auto}
+  body.operations-page>header img{width:38px;height:38px;min-width:0;flex:none}
+  body.operations-page>header>div{min-width:0;overflow-wrap:anywhere}
+}
