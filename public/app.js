@@ -1,5 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
+const operationsMode=document.body.classList.contains('operations-page');
+const caseStatePath=operationsMode?'/api/operations-state':'/api/state';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const steps = ['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
 const suppliers = ['Rahati Bayti','Guardian'];
@@ -21,6 +23,7 @@ function deviceRecords(){
   return {cases:JSON.parse(localStorage.getItem(storeKey)||'[]'),catalog:JSON.parse(localStorage.getItem(catalogKey)||'null')};
 }
 async function stateRequest(path,method='GET',body){
+  if(path==='/api/state')path=caseStatePath;
   const response=await fetch(path,{method,cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
   const result=await response.json().catch(()=>null);
   if(!response.ok)throw Error(result?.error||'The server did not confirm the save. Try again.');
@@ -66,7 +69,7 @@ async function startOnline(){
   let local=null;
   try{local=deviceRecords();}
   catch{status.textContent='This browser has local data that could not be read. Keep it intact for recovery.';}
-  migrate.hidden=false;
+  migrate.hidden=operationsMode;
   migrate.onclick=async ()=>{
     migrate.disabled=true;
     try{
@@ -1268,7 +1271,7 @@ function render() {
   renderedCasePageSize=pageSize;
   casePage=Math.max(0,Math.min(casePage,pageCount-1));
   const start=casePage*pageSize,pageCases=visible.slice(start,start+pageSize);
-  $('cases').innerHTML=visible.length?pageCases.map(({c})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button type="button" class="secondary" data-case-id="'+e(c.id)+'" '+(selected===c.id?'aria-current="true"':'')+'>'+e([c.id,c.tenantName,c.building,c.site,steps[c.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · '))+'</button></div>').join(''):'<p class="meta case-empty">No cases match these search filters.</p>';
+  $('cases').innerHTML=visible.length?pageCases.map(({c})=>'<div class="case-row">'+(operationsMode?'':'<label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label>')+'<button type="button" class="secondary" data-case-id="'+e(c.id)+'" '+(selected===c.id?'aria-current="true"':'')+'>'+e([c.id,c.tenantName,c.building,c.site,steps[c.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · '))+'</button></div>').join(''):'<p class="meta case-empty">No cases match these search filters.</p>';
   $('cases').onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button)return;selected=button.dataset.caseId;render();};
   document.querySelectorAll('.case-select input').forEach(box=>box.onchange=()=>{box.checked?markedForDeletion.add(box.value):markedForDeletion.delete(box.value);render();});
   const pagination=$('casePagination');
@@ -1281,7 +1284,7 @@ function render() {
   }else pagination.replaceChildren();
   pagination.onclick=event=>{const button=event.target.closest?.('button[data-page]');if(!button||button.disabled)return;casePage=Number(button.dataset.page);render();};
   const deleteButton=$('deleteSelected');
-  deleteButton.hidden=markedForDeletion.size===0;
+  deleteButton.hidden=operationsMode||markedForDeletion.size===0;
   deleteButton.textContent='Delete selected ('+markedForDeletion.size+')';
   deleteButton.onclick=async()=>{
     const ids=[...markedForDeletion];
@@ -1361,7 +1364,7 @@ function render() {
     panel+='<details'+(c.bids.length?'':' open')+'><summary>Record or import a quotation</summary>'+
       quotationEntry+quotationImport+'</details></section>';
   }
-  if(c.step===5)panel=form('cs',field('approver','CS approver'),'Record CS approval');
+  if(c.step===5)panel=form('cs',field('approver','CS approver'),'Record CS approval')+(operationsMode&&c.bids.some(b=>b.supplier==='Rahati Bayti')?form('rejectCs',field('reason','Reason for quotation resubmission'),'Reject quotation · request Rahati resubmission'):'');
   if(c.step===6)panel=form('send',field('submission','Client submission reference'),'Record submission to client');
   if(c.step===7)panel=form('authorize',field('approval','Client approval reference')+field('order','PO / work order')+field('ordered','Order confirmation date','date')+
     (duration(total(c))===null?field('days','Agreed calendar days','number','min="1" step="1"'):'<p>Maximum '+duration(total(c))+' days from order confirmation</p>'),'Record approval and authorize work');
@@ -1371,7 +1374,7 @@ function render() {
     field('inspectionDate','Date of inspection','date')+field('engineerSign','ABFM Engineer signature (type full name)')+
     upload('engineerSignImage','Handwritten signature (optional)')+c.snags.map((s,i)=>s.result==='Pass'?'':select('result'+i,'Decision · '+e(s.ref),['Pass','Failed','Partial'])).join('')+'<label>Engineer remarks<textarea name="remarks"></textarea></label>','Record verification');
   if(c.step===3)panel=adminRfqIssuedView(c);
-  const rollbackPanel=c.step>0
+  const rollbackPanel=!operationsMode&&c.step>0
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
   const summary=[c.id,c.tenantName,c.building,c.client,c.contact].filter(value=>value&&value!==c.site);
@@ -1615,7 +1618,8 @@ function render() {
     updateReview();
   }
   bind('award',v=>recommendAward(c,v));
-  bind('cs',v=>{log(c,'CS approved by '+v.approver);move(c,6);});
+  bind('cs',v=>{if(!v.approver.trim())throw Error('Enter the CS approver name.');log(c,'CS approved by '+v.approver.trim());move(c,6);});
+  bind('rejectCs',v=>{const reason=v.reason.trim();if(!reason)throw Error('Enter a reason for resubmission.');c.award=null;delete c.awardedBid;c.quoteResubmissionRequested=true;log(c,'Operations rejected Rahati quotation and requested resubmission · '+reason);move(c,4);});
   bind('send',v=>{
     c.quotationDetails={client:quotationFields(c,false),tenant:quotationFields(c,true)};
     log(c,'Client submission '+v.submission);

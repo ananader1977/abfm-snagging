@@ -1,42 +1,39 @@
 <!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Operations · ABFM Snagging</title>
-  <meta name="theme-color" content="#313342">
-  <link rel="manifest" href="/app.webmanifest">
-  <link rel="stylesheet" href="/style.css?v=case-controls-size-20261204-1">
-  <script defer src="/brand.js?v=case-doc-actions-20261204-1"></script>
-  <script defer src="/operations.js?v=vertical-mobile-20261204-1"></script>
-</head>
-<body class="operations-page">
-  <header>
-    <img id="abfm" src="data:image/jpeg;base64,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" alt="Al Bonian FM">
-    <div><strong>Al Bonian FM</strong><small>Snagging and reinstatement</small></div>
-    <span class="demo">Local prototype · synthetic data only</span>
-    <button class="install secondary" id="installApp" type="button">Install app</button>
-    <form class="logout" method="post" action="/logout"><button type="submit">Log out</button></form>
-  </header>  <main>
-    <section class="case-browser" aria-label="Search and select cases">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Operations · ABFM Snagging</title><meta name="theme-color" content="#313342"><link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/app-icon-192.png"><link rel="icon" href="/app-icon-192.png"><link rel="stylesheet" href="/style.css?v=case-controls-size-20261204-1"><script defer src="/brand.js?v=nonboq-zero-20261204-1"></script><script defer src="/app.js?v=shared-workspace-20261204-2"></script></head>
+<body class="admin-page operations-page"><header><img id="abfm" alt="Al Bonian FM"><div><strong>Al Bonian FM</strong><small>Snagging and reinstatement</small></div><button class="install secondary" id="installApp" type="button">Install app</button><form class="logout" method="post" action="/logout"><button type="submit">Log out</button></form></header>
+<main>
+<section class="case-browser" aria-label="Search and select cases">
   <div class="case-browser-header">
     <h2>Cases</h2>
     <div class="case-browser-controls">
-      <button id="newRequest" type="button">New request</button>
-      <button id="refresh" class="secondary" type="button">Refresh live records</button>
+      <button id="new" type="button">New request</button>
+      <button id="refreshCases" type="button" class="secondary">Refresh live records</button>
       <label for="caseSearch">Search cases<input id="caseSearch" type="search" placeholder="Reference, tenant, or building"></label>
-      <label for="stageFilter">Filter by stage<select id="stageFilter"><option value="">All accessible stages</option></select></label>
+      <label for="caseStageFilter">Filter by stage<select id="caseStageFilter">
+        <option value="">All stages</option>
+        <option value="0">Received</option><option value="1">Inspection Assigned</option><option value="2">Snags Confirmed</option>
+        <option value="3">RFQ Issued</option><option value="4">Quote Received</option><option value="5">CS Approval</option>
+        <option value="6">Client Submission</option><option value="7">Client Approval</option><option value="8">Authorized</option>
+        <option value="9">In Progress</option><option value="10">Reinspection</option><option value="11">Closed</option>
+      </select></label>
+      <button id="deleteSelected" class="secondary delete-selected" type="button" hidden>Delete selected</button>
     </div>
-    <p id="syncStatus" class="meta case-sync-status" role="status">Loading online records…</p>
+    <p id="syncStatus" class="meta case-sync-status" role="status">Connecting to server…</p>
   </div>
-  <div id="cases" class="case-grid"></div>
-  <nav class="case-pagination" aria-label="Case search pages" hidden>
-  <span class="case-page-summary" role="status"></span>
-  <button type="button" class="secondary" data-page-step="-1">Previous</button>
-  <button type="button" class="secondary" data-page-step="1">Next</button>
-</nav>
+  <div id="cases" class="case-grid" aria-live="polite"></div>
+  <nav id="casePagination" class="case-pagination" aria-label="Case search pages"></nav>
+  <details class="admin-tools" hidden><summary>Admin tools</summary>
+    <button id="migrateDevice" type="button" class="secondary" hidden>Import records from this browser</button>
+    <p><a href="/api/export" download>Export server data</a></p>
+    <details><summary>Rahati account</summary><form id="vendorAccountForm"><label>Set or reset Rahati password<input name="newPassword" type="password" minlength="16" maxlength="256" autocomplete="new-password" required></label><button type="submit">Save account</button><p id="vendorAccountStatus" role="status"></p></form></details>
+    <details><summary>Operations account</summary><p class="meta">Username: <strong>operations</strong>. Set a unique password with at least 16 characters.</p><form id="operationsAccountForm"><label>Set or reset operations password<input name="newPassword" type="password" minlength="16" maxlength="256" autocomplete="new-password" required></label><button type="submit">Save account</button><p id="operationsAccountStatus" role="status"></p></form></details>
+    <details id="notificationSettings"><summary>Workflow email recipients</summary><form id="notificationSettingsForm">
+      <label>Rahati Bayti email<input type="email" name="rahatiEmail" id="rahatiNotifyEmail" required></label>
+      <label>ABFM engineer emails (comma or line separated)<textarea name="engineerEmails" id="engineerNotifyEmails" rows="5" required></textarea></label>
+      <button type="submit">Save email recipients</button><p id="notificationSettingsStatus" class="meta" role="status"></p>
+    </form></details>
+    <hr><label for="boqFile">Import consolidated BOQ</label><input id="boqFile" type="file" accept=".xlsx"><p id="boqStatus" class="meta" role="status"></p>
+  </details>
 </section>
-    <section id="detail"><article><h1>Loading</h1></article></section>
-  </main>
-</body>
-</html>
+<section id="detail"></section>
+</main></body></html>

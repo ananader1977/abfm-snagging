@@ -2,6 +2,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const {isDeepStrictEqual}=require('node:util');
 const appIcons = require('./pwa-icons');
 const {Pool}=require('pg');
 const {CentralStorage,StorageError}=require('./central-storage');
@@ -226,7 +227,7 @@ function requestRole(req,pathname){
   if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/supplier'))return 'rahati';
   if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/operations'))return 'operations';
   if(['/supplier','/supplier.js','/api/assigned','/api/supplier-action'].includes(pathname))return 'rahati';
-  if(['/operations','/operations.js','/api/operations-action','/api/operations-rahati-search'].includes(pathname))return 'operations';
+  if(['/operations','/operations.js','/api/operations-state','/api/operations-action','/api/operations-rahati-search'].includes(pathname))return 'operations';
   return 'abfm';
 }
 function sessionCookie(req, token, maxAge, role) {
@@ -321,17 +322,20 @@ async function stateApi(req,res,pathname,session){
   const supplierWrite=pathname==='/api/supplier-action'&&req.method==='PUT';
   const operationsWrite=pathname==='/api/operations-action'&&req.method==='PUT';
   const notificationWrite=pathname==='/api/notification-settings'&&req.method==='PUT';
+  const operationsState=pathname==='/api/operations-state';
+  if(operationsState&&identity.role!=='operations')return respondJson(res,403,{error:'Operations account required.'});
   if(identity.role==='operations'){
+    if(operationsState&&req.method==='GET')return respondJson(res,200,await storage.get());
     if(req.method==='GET'&&pathname==='/api/state'){const result=await storage.get();const cases=result.state.cases.map(record=>[3,9].includes(record.step)?{id:record.id,step:record.step,site:record.site,tenantName:record.tenantName,building:record.building,client:record.client,quotationReference:record.quotationReference,locked:true}:record);return respondJson(res,200,{...result,state:{...result.state,cases}});}
-    if(!operationsWrite)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
+    if(!operationsWrite&&!operationsState)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
   }
-  if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite)return respondJson(res,403,{error:'This operation requires an ABFM account.'});
+  if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite&&!operationsState)return respondJson(res,403,{error:'This operation requires an ABFM account.'});
   if(req.method==='GET'&&pathname==='/api/state')return respondJson(res,200,await storage.get());
   if(req.method==='GET'&&pathname==='/api/export'){
     res.setHeader('Content-Disposition','attachment; filename="abfm-snagging-data.json"');
     return respondJson(res,200,await storage.get());
   }
-  const mode=pathname==='/api/migration'?'migration':pathname==='/api/state'?'save':deleteCasesWrite?'delete-cases':supplierWrite?'supplier':operationsWrite?'operations-action':notificationWrite?'notification-settings':pathname==='/api/rahati-account'?'account':pathname==='/api/operations-account'?'operations-account':null;
+  const mode=operationsState?'operations-case-save':pathname==='/api/migration'?'migration':pathname==='/api/state'?'save':deleteCasesWrite?'delete-cases':supplierWrite?'supplier':operationsWrite?'operations-action':notificationWrite?'notification-settings':pathname==='/api/rahati-account'?'account':pathname==='/api/operations-account'?'operations-account':null;
   if(!mode||req.method!=='PUT')return respondJson(res,404,{error:'Unknown storage operation.'});
   if(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])||
     req.headers['content-type']?.split(';')[0].trim()!=='application/json'){
@@ -551,6 +555,35 @@ async function stateApi(req,res,pathname,session){
     return respondJson(res,200,{saved:true,revision:saved.revision,notifications});
   }
   if(mode==='delete-cases')return respondJson(res,200,await storage.deleteCases(payload.revision,payload.caseIds,identity.username));
+  if(mode==='operations-case-save'){
+    const {revision:currentRevision,state:previousState}=await storage.get();
+    if(currentRevision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
+    const incoming=payload.state;
+    if(!incoming||!Array.isArray(incoming.cases)||!isDeepStrictEqual(incoming.catalog,previousState.catalog))return respondJson(res,403,{error:'Operations cannot change the master BOQ.'});
+    const prior=new Map(previousState.cases.map(c=>[c.id,c]));
+    const ids=new Set(incoming.cases.map(c=>c.id));
+    if(ids.size!==incoming.cases.length||previousState.cases.some(c=>!ids.has(c.id)))return respondJson(res,403,{error:'Operations cannot delete cases.'});
+    const changed=incoming.cases.filter(c=>!isDeepStrictEqual(c,prior.get(c.id)));
+    if(changed.length>1)return respondJson(res,403,{error:'Update one case at a time.'});
+    for(const c of changed){
+      const old=prior.get(c.id);
+      if(!old){
+        if(c.step!==0||c.snags?.length||c.bids?.length)return respondJson(res,403,{error:'New requests must begin at Received.'});
+        continue;
+      }
+      const next=c.step,from=old.step;
+      const noWork=(from===1||from===2)&&next===11&&c.noWork===true&&!c.snags?.length;
+      const reject=from===5&&next===4&&c.quoteResubmissionRequested===true&&!c.award;
+      const reapproval=from===6&&next===5&&!isDeepStrictEqual(c.quotationDetails,old.quotationDetails);
+      const failed=from===10&&next===9&&c.snags?.some(s=>s.result!=='Pass');
+      if(next!==from&&next!==from+1&&!noWork&&!reject&&!reapproval&&!failed)return respondJson(res,403,{error:'Administrative rollback is restricted to Admin.'});
+      if(from===11&&next!==11)return respondJson(res,403,{error:'Closed cases cannot be reopened by Operations.'});
+      if(c.quotationReference!==old.quotationReference)return respondJson(res,403,{error:'Quotation reference cannot be changed.'});
+    }
+    const saved=await storage.write(payload.revision,incoming,identity.username,mode);
+    const notifications=await workflowEmails(previousState,saved.state);
+    return respondJson(res,200,{...saved,notifications});
+  }
   if(mode==='save'){
     const {revision:currentRevision,state:previousState}=await storage.get();
     if(currentRevision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
@@ -608,7 +641,7 @@ async function handleRequest(req, res) {
       res.writeHead(303,{Location:'/operations'});
       return res.end();
     }
-    if(!['/operations','/operations.js','/style.css','/app.webmanifest'].includes(pathname)){
+    if(!['/operations','/operations.js','/app.js','/brand.js','/style.css','/app.webmanifest'].includes(pathname)){
       res.writeHead(403);
       return res.end('This page is restricted to the operations account.');
     }
