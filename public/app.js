@@ -849,7 +849,7 @@ function inspectionReport(c,rfq=false) {
   return pages.map((page,index)=>{
     const observationRows = page.map((s,i)=>'<tr><td>'+(index*2+i+1)+'</td><td>'+
       (s.before ? '<img class="inspection-photo" src="'+e(s.before)+'" alt="Inspection photograph for '+e(s.location)+'">' : '')+
-      '</td><td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+(isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong><br>':'')+[s.ref,s.description,s.notes].filter(Boolean).map(e).join('<br>')+'</div></td>'+
+      '</td><td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+[s.ref,s.description,s.notes].filter(Boolean).map(e).join('<br>')+'</div></td>'+
       '<td>'+e(s.qty??'')+'</td><td>'+e(s.unit||'')+'</td></tr>').join('');
     const rfqNote=rfq?'<div class="inspection-rfq-notes">'+
       (c.rfq?.deadline?'<p><strong>Quotation deadline:</strong> '+e(c.rfq.deadline)+'</p>':'')+
