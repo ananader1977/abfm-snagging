@@ -190,7 +190,7 @@ function renderAssigned(message){
   for(const record of visible){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
-    button.textContent=record.id+' · '+record.site+(record.building?' · '+record.building:'')+(record.tenantName?' · '+record.tenantName:'')+' · '+(stageNames[record.step]||'Case');
+    button.textContent='Building: '+(record.building||record.site||'—')+' · Tenant: '+(record.tenantName||'—')+' · '+record.id+' · '+(stageNames[record.step]||'Case');
     button.onclick=()=>{openCase=record.id;renderAssigned('');};
     list.append(button);
   }
@@ -210,7 +210,14 @@ function renderAssigned(message){
     (quotation.manualAttachment?.data?'<button type="button" class="download-manual-quote secondary" data-quote="'+index+'">Download manual quotation</button>':'')+'</section>').join('');
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
-  detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+(record.tenantName?' · '+e(record.tenantName):'')+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+(record.tenantName?'<p><strong>Tenant name:</strong> '+e(record.tenantName)+'</p>':'')+(record.building?'<p><strong>Building name:</strong> '+e(record.building)+'</p>':'')+banner+
+  const workflow='<ol class="steps">'+stageNames.map((label,index)=>'<li'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
+  const caseInfo='<p>'+e(record.id)+' · '+e(record.site||'')+' · '+e(record.client||'')+'</p>'+
+    '<p><strong>Building name:</strong> '+e(record.building||record.site||'—')+'</p>'+
+    '<p><strong>Tenant name:</strong> '+e(record.tenantName||'—')+'</p>'+
+    '<p><strong>Quotation reference:</strong> '+e(record.quotationReference||'—')+'</p>'+
+    '<p><strong>Request:</strong> '+e(record.request||'—')+'</p>'+
+    '<p><strong>CAFM:</strong> '+e(record.inspection||'—')+(record.reinstatement?' / '+e(record.reinstatement):'')+'</p>';
+  detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<p>Current stage: <strong>'+e(stageTitle)+'</strong></p><h2>Workflow stages</h2>'+workflow+banner+
     (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
     (record.quotations?.length?quotationCards:'')+signedWcr+
     (record.stage==='quotation'?quotationForm(record,c):rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
