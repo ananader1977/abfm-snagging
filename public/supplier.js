@@ -60,7 +60,7 @@ function quotationForm(record,c){
   const lines=record.items.map((line,i)=>{
     const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
     const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
-      (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED)</span><input name="customerRate'+i+'" type="number" min=".01" max="100000000" step=".01" required></label>':'');
+      (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED; enter 0 if not quoting)</span><input name="customerRate'+i+'" type="number" min="0" max="100000000" step=".01" required></label>':'');
     return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
   });
   const lineTable=rows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines)
