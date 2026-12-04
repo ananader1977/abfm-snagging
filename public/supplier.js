@@ -176,7 +176,7 @@ function reinspectionForm(record,c){
       '<label>After photo<input type="file" name="after'+i+'" accept="image/jpeg,image/png,image/webp"></label>'+
       (draft.lines[i].after?'<p>After photo is saved.</p>':'')+
       '<label>Work completed / remarks<textarea name="work'+i+'">'+e(draft.lines[i].work)+'</textarea></label></fieldset>').join('')+
-    '<button type="button" id="supplierWcrPreview">Save and preview reinspection report</button><button type="submit">Submit for reinspection</button></form>';
+    '<button type="button" id="supplierWcrPreview">Save draft and preview WCR</button><button type="submit">Submit Work Completion Report to ABFM</button></form>';
 }
 function renderAssigned(message){
   const list=$('supplierCases');
@@ -191,7 +191,7 @@ function renderAssigned(message){
   for(const record of visible.slice(0,supplierCaseLimit)){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
-    button.textContent=[record.id,record.tenantName,record.building,record.site].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · ');
+    button.textContent=[record.id,record.tenantName,record.building,stageNames[record.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · ');
     button.onclick=()=>{openCase=record.id;renderAssigned('');};
     list.append(button);
   }
@@ -203,17 +203,16 @@ function renderAssigned(message){
   const c={id:record.id,site:record.site,client:record.client,contact:record.contact,building:record.building,tenantName:record.tenantName||'',
     inspection:record.inspection,reinstatement:record.reinstatement,request:record.request,quotationReference:record.quotationReference,
     order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rahatiQuotationDetails:record.quotations?.at(-1)?.details||{},rfq:{instructions:record.instructions,deadline:record.deadline}};
-  const stageTitle=stageNames[record.step]||'Case';
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
   const workflow='<ol class="steps">'+stageNames.map((label,index)=>'<li'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
-  const caseInfo='<p>'+e(record.id)+' · '+e(record.site||'')+' · '+e(record.client||'')+'</p>'+
-    '<p><strong>Building name:</strong> '+e(record.building||record.site||'—')+'</p>'+
+  const caseInfo='<p class="meta">'+[record.id,record.client,record.contact].filter(Boolean).map(e).join(' · ')+'</p>'+
+    '<details class="supplier-case-details"><summary>Case details</summary><p><strong>Building name:</strong> '+e(record.building||record.site||'—')+'</p>'+
     '<p><strong>Tenant name:</strong> '+e(record.tenantName||'—')+'</p>'+
     '<p><strong>Quotation reference:</strong> '+e(record.quotationReference||'—')+'</p>'+
     '<p><strong>Request:</strong> '+e(record.request||'—')+'</p>'+
-    '<p><strong>CAFM:</strong> '+e(record.inspection||'—')+(record.reinstatement?' / '+e(record.reinstatement):'')+'</p>';
-  detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<p>Current stage: <strong>'+e(stageTitle)+'</strong></p><h2>Workflow stages</h2>'+workflow+banner+
+    '<p><strong>CAFM:</strong> '+e(record.inspection||'—')+(record.reinstatement?' / '+e(record.reinstatement):'')+'</p></details>';
+  detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<h2>Workflow stages</h2>'+workflow+banner+
     (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
     signedWcr+
     (record.stage==='quotation'?quotationForm(record,c):rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[

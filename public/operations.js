@@ -72,7 +72,7 @@ function renderConfirmedSnagTable(article,record){
     const section=node('section');section.className='confirmed-snag-summary';
     const wrap=node('div');wrap.className='wide';
     const table=document.createElement('table'),head=document.createElement('thead'),headRow=document.createElement('tr');
-    ['Line type','Reference','Scope','Qty','Evidence','Verification'].forEach(label=>headRow.append(node('th',label)));
+    ['Line type','Reference','Scope','Qty','Evidence','Verification','Actions'].forEach(label=>headRow.append(node('th',label)));
     head.append(headRow);table.append(head);
     const body=document.createElement('tbody');
     lines.forEach((line,index)=>{
@@ -81,25 +81,48 @@ function renderConfirmedSnagTable(article,record){
       const typeCell=document.createElement('td');
       if(nonBoq){const badge=node('strong','NON-BOQ CUSTOM SCOPE');badge.className='nonboq-badge';typeCell.append(badge);}else typeCell.textContent='BOQ';
       row.append(typeCell,node('td',line.ref||''));
-      const scope=node('td');
-      const description=node('span',line.description||'');scope.append(description);
-      if(line.notes){scope.append(document.createElement('br'),node('span',line.notes));}
-      if(nonBoq&&!Number.isFinite(line.rate)){scope.append(document.createElement('br'),node('span','ABFM selling price can be entered before quotation approval.','meta'));}
-      else if(!nonBoq&&(!Number.isFinite(line.rate)||!Number.isFinite(line.budget))){scope.append(document.createElement('br'),node('strong','BOQ pricing needs review before RFQ','error'));}
+      const scope=node('td');scope.append(node('span',line.description||''));
+      if(line.notes)scope.append(document.createElement('br'),node('span',line.notes));
+      if(nonBoq&&!Number.isFinite(line.rate))scope.append(document.createElement('br'),node('span','ABFM selling price can be entered before quotation approval.','meta'));
+      else if(!nonBoq&&(!Number.isFinite(line.rate)||!Number.isFinite(line.budget)))scope.append(document.createElement('br'),node('strong','BOQ pricing needs review before RFQ','error'));
       row.append(scope,node('td',String(line.qty??'')+' '+String(line.unit||'')));
       const evidence=node('td');
       if(line.before){const figure=document.createElement('figure'),img=document.createElement('img');img.src=line.before;img.alt='Before';figure.append(img,node('figcaption','Before'));evidence.append(figure);}
-      row.append(evidence,node('td',line.result||'Pending'));body.append(row);
+      row.append(evidence,node('td',line.result||'Pending'));
+      const actionCell=node('td'),details=document.createElement('details'),summary=node('summary','Edit');details.append(summary);
+      const form=document.createElement('form');form.className='confirmed-snag-item';
+      form.append(node('h4',(line.ref||'Snag '+(index+1))+' · '+(nonBoq?'Non-BOQ':'BOQ')));
+      const add=(name,label,value,type='text')=>{
+        const wrapper=node('label');wrapper.append(document.createTextNode(label));
+        let input;if(name==='notes'){input=document.createElement('textarea');input.value=value||'';input.maxLength=5000;}
+        else{input=document.createElement('input');input.type=type;input.value=value??'';input.maxLength=name==='qty'?20:5000;if(name==='qty'){input.min='.01';input.step='.01';input.required=true;}}
+        input.name=name;if(name==='description'||name==='unit')input.required=true;wrapper.append(input);form.append(wrapper);
+      };
+      add('description','Scope / work description',line.description);
+      add('qty','Qty',line.qty,'number');
+      add('unit','Unit',line.unit);
+      add('notes','Observation / recommended work',line.notes);
+      if(line.before)form.append(node('p','A before photo is saved. Select a file only to replace it.','meta'));
+      const photoOptions=node('div');photoOptions.className='photo-input-options';
+      for(const [name,label,capture] of [['before','Replace before photo · Upload from device',false],['beforeCamera','Replace before photo · Take photo',true]]){
+        const wrapper=node('label');wrapper.append(document.createTextNode(label));const input=document.createElement('input');input.type='file';input.name=name;input.accept='image/jpeg,image/png,image/webp';if(capture)input.setAttribute('capture','environment');wrapper.append(input);photoOptions.append(wrapper);
+      }
+      form.append(photoOptions);
+      const controls=node('div');controls.className='snag-edit-actions';
+      const save=node('button','Save changes');save.type='submit';const remove=node('button','Delete snag point','secondary');remove.type='button';
+      controls.append(save,remove);form.append(controls);details.append(form);actionCell.append(details);row.append(actionCell);body.append(row);
+      form.addEventListener('submit',async event=>{
+        event.preventDefault();save.disabled=true;
+        try{const values=Object.fromEntries(new FormData(form));const file=values.beforeCamera?.size?values.beforeCamera:values.before;delete values.beforeCamera;delete values.before;if(file?.size)values.before=await readOperationPhoto(file);values.qty=Number(values.qty);await submitOperationAction(record,'edit-snag',index,values);}
+        catch(error){$('syncStatus').textContent=error.message;save.disabled=false;}
+      });
+      remove.addEventListener('click',async()=>{if(!window.confirm('Delete '+(line.ref||'this snag point')+' from the confirmed snag list?'))return;remove.disabled=true;try{await submitOperationAction(record,'delete-snag',index);}catch(error){$('syncStatus').textContent=error.message;remove.disabled=false;}});
     });
     table.append(body);wrap.append(table);section.append(wrap);article.append(section);
   }
   const actions=node('div');actions.className='case-report-actions';
-  if(record.published||lines.length) {
-    const inspection=node('button','Inspection report');inspection.type='button';inspection.onclick=()=>openOperationInspectionReport(record,false);actions.append(inspection);
-  }
-  if(record.published&&lines.length){
-    const rfq=node('button','RFQ Document · Print / Save PDF');rfq.type='button';rfq.onclick=()=>openOperationInspectionReport(record,true);actions.append(rfq);
-  }
+  if(record.published||lines.length){const inspection=node('button','Inspection report');inspection.type='button';inspection.onclick=()=>openOperationInspectionReport(record,false);actions.append(inspection);}
+  if(record.published&&lines.length){const rfq=node('button','RFQ Document · Print / Save PDF');rfq.type='button';rfq.onclick=()=>openOperationInspectionReport(record,true);actions.append(rfq);}
   if(actions.childNodes.length)article.append(actions);
 }
 function renderConfirmedSnags(article,record){
@@ -110,122 +133,11 @@ function renderConfirmedSnags(article,record){
     section.append(node('p','No snag points remain. Record that no reinstatement is required to close this case.'));
     const noWork=node('button','Confirm no reinstatement required');noWork.type='button';
     noWork.addEventListener('click',async()=>{noWork.disabled=true;try{await submitOperationAction(record,'confirm-no-work');}catch(error){$('syncStatus').textContent=error.message;noWork.disabled=false;}});
-    section.append(noWork);article.append(section);return;
+    section.append(noWork);
+  }else{
+    section.append(node('h3','Confirmed snag points'));
+    section.append(node('p','Review each row. Open Edit on a snag to apply client feedback before issuing the RFQ.','meta'));
   }
-  section.append(node('h3','Review confirmed snag points'));
-  section.append(node('p','Edit or remove points using the client feedback before sending the RFQ. BOQ references and approved rates stay linked to the selected item.','meta'));
-  items.forEach((snag,index)=>{
-    const form=document.createElement('form');form.className='confirmed-snag-item';
-    form.append(node('h4',(snag.ref||'Snag '+(index+1))+' · '+(snag.source==='Non-BOQ'?'Non-BOQ':'BOQ')));
-    const add=(name,label,value,type='text')=>{
-      const wrapper=node('label');wrapper.append(document.createTextNode(label));
-      let control;
-      if(name==='notes'){control=document.createElement('textarea');control.value=value||'';control.maxLength=5000;}
-      else{control=document.createElement('input');control.type=type;control.value=value??'';control.maxLength=name==='qty'?20:5000;if(name==='qty'){control.min='.01';control.step='.01';control.required=true;}}
-      control.name=name;if(name==='description'||name==='unit')control.required=true;
-      wrapper.append(control);form.append(wrapper);
-    };
-    add('description','Scope / work description',snag.description);
-    add('qty','Qty',snag.qty,'number');
-    add('unit','Unit',snag.unit);
-    add('notes','Observation / recommended work',snag.notes);
-    if(snag.before)form.append(node('p','A before photo is saved. Select a file only to replace it.','meta'));
-    const photoOptions=node('div');photoOptions.className='photo-input-options';
-    for(const [name,label,capture] of [['before','Replace before photo',false],['beforeCamera','Replace before photo',true]]){
-      const wrapper=node('label');wrapper.append(document.createTextNode(label+(capture?' · Take photo':' · Upload from device')));
-      const input=document.createElement('input');input.type='file';input.name=name;input.accept='image/jpeg,image/png,image/webp';if(capture)input.setAttribute('capture','environment');
-      wrapper.append(input);photoOptions.append(wrapper);
-    }
-    form.append(photoOptions);
-    const actions=node('div');actions.className='snag-edit-actions';
-    const save=node('button','Save snag changes');save.type='submit';
-    const remove=node('button','Delete snag point','secondary');remove.type='button';
-    actions.append(save,remove);form.append(actions);section.append(form);
-    form.addEventListener('submit',async event=>{
-      event.preventDefault();save.disabled=true;
-      try{
-        const values=Object.fromEntries(new FormData(form));
-        const photo=values.beforeCamera?.size?values.beforeCamera:values.before;
-        delete values.beforeCamera;delete values.before;
-        if(photo?.size)values.before=await readOperationPhoto(photo);
-        values.qty=Number(values.qty);
-        await submitOperationAction(record,'edit-snag',index,values);
-      }catch(error){$('syncStatus').textContent=error.message;save.disabled=false;}
-    });
-    remove.addEventListener('click',async()=>{
-      if(!window.confirm('Delete '+(snag.ref||'this snag point')+' from the confirmed snag list?'))return;
-      remove.disabled=true;
-      try{await submitOperationAction(record,'delete-snag',index);}
-      catch(error){$('syncStatus').textContent=error.message;remove.disabled=false;}
-    });
-  });
-  article.append(section);
-}
-function renderInspectionSnags(article,record){
-  if(record.step!==1)return;
-  const section=node('section');section.className='ops-inspection-snags';
-  section.append(node('h2','Inspection Assigned · snag items'));
-  section.append(node('p','Edit or delete an item here before publishing the inspection.','meta'));
-  const items=Array.isArray(record.snags)?record.snags:[];
-  const advance=node('button',items.length?'Confirm inspection · advance to Snags Confirmed':'Confirm no reinstatement required');
-  advance.type='button';advance.style.margin='12px 0 16px';
-  advance.addEventListener('click',async()=>{
-    advance.disabled=true;
-    try{await submitOperationAction(record,items.length?'confirm-inspection':'confirm-no-work');}
-    catch(error){$('syncStatus').textContent=error.message;advance.disabled=false;}
-  });
-  section.append(advance);
-  if(!items.length)section.append(node('p','At least one snag item is required to move this case to Snags Confirmed.','meta'));
-  items.forEach((line,index)=>{
-    const card=node('div');card.className='ops-snag-row';
-    const content=node('div');content.className='ops-snag-content';
-    content.append(node('strong',(line.ref||'Snag '+(index+1))+' · '+(line.source==='Non-BOQ'?'Non-BOQ':'BOQ')));
-    const scope=node('p');scope.className='ops-snag-scope';scope.textContent=line.description||'';
-    content.append(scope);
-    const meta=node('p','Qty: '+String(line.qty??'')+' '+String(line.unit||''),'meta');content.append(meta);
-    if(line.notes)content.append(node('p','Observation: '+line.notes,'meta'));
-    if(line.before){
-      const photo=document.createElement('img');photo.src=line.before;photo.alt='Before photo';photo.className='ops-snag-photo';content.append(photo);
-    }
-    const actions=node('div');actions.className='operation-form-actions';
-    const edit=node('button','Edit','secondary');edit.type='button';
-    const remove=node('button','Delete');remove.type='button';
-    actions.append(edit,remove);card.append(content,actions);
-    const form=document.createElement('form');form.className='ops-snag-edit-form';form.hidden=true;
-    const add=(name,label,value,type='text')=>{
-      const wrapper=node('label');wrapper.append(document.createTextNode(label));
-      let control;
-      if(name==='description'||name==='notes'){control=document.createElement('textarea');control.value=value||'';control.maxLength=name==='description'?5000:5000;}
-      else{control=document.createElement('input');control.type=type;control.value=value??'';control.maxLength=100;if(name==='qty'){control.min='0.01';control.max='100000000';control.step='0.01';control.required=true;}}
-      control.name=name;if(name==='description'||name==='unit')control.required=true;
-      wrapper.append(control);form.append(wrapper);
-    };
-    add('description','Scope of work',line.description);
-    add('qty','Qty',line.qty,'number');
-    add('unit','Unit',line.unit);
-    add('notes','Observation / recommended work',line.notes);
-    const formActions=node('div');formActions.className='ops-snag-actions';
-    const save=node('button','Save changes');save.type='submit';
-    const cancel=node('button','Cancel','secondary');cancel.type='button';
-    formActions.append(save,cancel);form.append(formActions);card.append(form);
-    edit.addEventListener('click',()=>{form.hidden=!form.hidden;});
-    cancel.addEventListener('click',()=>{form.hidden=true;});
-    remove.addEventListener('click',async()=>{
-      if(!window.confirm('Delete '+(line.ref||'this snag item')+' from the inspection?'))return;
-      remove.disabled=true;
-      try{await submitOperationAction(record,'delete-snag',index); }
-      catch(error){$('syncStatus').textContent=error.message;remove.disabled=false;}
-    });
-    form.addEventListener('submit',async event=>{
-      event.preventDefault();save.disabled=true;
-      try{
-        const data=Object.fromEntries(new FormData(form));
-        data.qty=Number(data.qty);
-        await submitOperationAction(record,'edit-snag',index,data);
-      }catch(error){$('syncStatus').textContent=error.message;save.disabled=false;}
-    });
-    section.append(card);
-  });
   article.append(section);
 }
 function renderRfqIssue(article,record){
@@ -301,7 +213,7 @@ function render(){
   for(const record of visible){
     const locked=record.locked||record.step===3||record.step===9;
     const quoteReady=!locked&&rahatiQuotations(record).length>0;
-    const button=node('button',(record.site||'Property')+(record.building?' · '+record.building:'')+' · '+record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(locked?'🔒 Locked · ':'')+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
+    const button=node('button',record.id+(record.tenantName?' · '+record.tenantName:'')+(record.building?' · '+record.building:'')+' · '+(locked?'🔒 Locked · ':'')+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
     button.type='button';
     button.disabled=locked;
     button.title=locked?'Locked for Operations at '+(stages[record.step]||'this stage'):'Open case';
@@ -382,11 +294,9 @@ function render(){
     workflow.append(item);
   });
   article.append(workflow);
-  article.append(node('h2',stages[record.step]||'Unknown stage'));
   renderConfirmedSnags(article,record);
   renderRfqIssue(article,record);
   renderConfirmedSnagTable(article,record);
-  if(record.step!==2)article.append(node('p','Rahati quotations are view-only for Operations.'));
   const editSection=node('section');
   editSection.append(node('h2','Case information'));
   editSection.append(node('p','Update the client, property, tenant and task details. Quotation rates and vendor submissions remain read-only.'));
@@ -429,11 +339,9 @@ function render(){
     }
   });
   editSection.append(editForm);
-  if(record.step===2){
-    const editDetails=document.createElement('details');
-    editDetails.append(node('summary','Edit case information'),editSection);
-    article.insertBefore(editDetails,article.children[1]||null);
-  }else article.append(editSection);
+  const editDetails=document.createElement('details');
+  editDetails.append(node('summary','Edit case information'),editSection);
+  article.insertBefore(editDetails,article.children[1]||null);
   renderInspectionSnags(article,record);
   const quotations=rahatiQuotations(record);
   if(!quotations.length){
@@ -441,9 +349,13 @@ function render(){
     detail.append(article);
     return;
   }
-  for(const bid of quotations){
+  const previousQuoteDetails=document.createElement('details');
+  if(quotations.length>1){previousQuoteDetails.append(node('summary','Previous Rahati submissions ('+(quotations.length-1)+')'));}
+  const previousQuoteList=node('div');
+  for(const [quoteIndex,bid] of quotations.entries()){
+    const latest=quoteIndex===quotations.length-1;
     const section=node('section');
-    section.append(node('h2','Rahati Bayti · '+(bid.reference||'Quotation')));
+    section.append(node('h2',(latest?'Latest Rahati Bayti quotation':'Previous Rahati Bayti quotation')+' · '+(bid.reference||'Quotation')));
     section.append(node('p','Submitted total: '+money(bid.total||0)+' (AED)','meta'));
     const table=node('table');
     const head=node('thead'),headRow=node('tr');
@@ -458,7 +370,7 @@ function render(){
       row.append(node('td',line.description||''));
       row.append(node('td',String(line.qty??'')+' '+(line.unit||'')));
       const rateCell=node('td',money(rate));
-      const latestRevision=quotations.length>1&&bid===quotations[quotations.length-1];
+      const latestRevision=latest;
       if(latestRevision){rateCell.style.color='#13733f';rateCell.style.fontWeight='700';rateCell.title='Latest Rahati submission';}
       row.append(rateCell);
       row.append(node('td',money(Math.round(qty*Number(rate)*100)/100)));
@@ -478,8 +390,9 @@ function render(){
       });
       section.append(download);
     }
-    article.append(section);
+    if(latest)article.append(section);else previousQuoteList.append(section);
   }
+  if(quotations.length>1){previousQuoteDetails.append(previousQuoteList);article.append(previousQuoteDetails);}
   if(record.step===5&&quotations.length){
     const reject=node('button','Reject quotation · request Rahati resubmission','secondary');
     reject.type='button';

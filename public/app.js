@@ -831,15 +831,17 @@ function openAssignedSnagEditor(c,snag,index){
 function confirmedSnagEditor(c){
   if(c.step!==2)return '';
   if(!c.snags.length)return '<section class="confirmed-snag-editor"><p>No snag points remain. Record that no reinstatement is required to close this case.</p>'+button('no-work','Confirm no reinstatement required')+'</section>';
-  return '<section class="confirmed-snag-editor"><h3>Review confirmed snag points</h3><p class="meta">Edit or remove points using the client feedback before sending the RFQ. BOQ references and approved rates stay linked to the selected item.</p>'+
-    c.snags.map((snag,index)=>'<form id="confirmedSnag'+index+'" class="confirmed-snag-item"><h4>'+e(snag.ref)+' · '+(snag.source==='Non-BOQ'?'Non-BOQ':'BOQ')+'</h4>'+
-      field('description','Scope / work description','text','value="'+e(snag.description||'')+'"')+
-      field('qty','Qty','number','min=".01" step=".01" value="'+e(snag.qty)+'"')+
-      field('unit','Unit','text','value="'+e(snag.unit||'')+'"')+
-      '<label>Observation / recommended work<textarea name="notes">'+e(snag.notes||'')+'</textarea></label>'+
-      (snag.before?'<p class="meta">A before photo is saved. Select a file only to replace it.</p>':'')+
-      upload('before','Replace before photo')+
-      '<div class="snag-edit-actions"><button type="submit">Save snag changes</button><button type="button" class="secondary" id="deleteConfirmedSnag'+index+'">Delete snag point</button></div></form>').join('')+'</section>';
+  return '<section class="confirmed-snag-editor"><h3>Review confirmed snag points</h3><p class="meta">Open Edit in a snag row to apply client feedback before sending the RFQ. BOQ references and approved rates stay linked to the selected item.</p></section>';
+}
+function confirmedSnagRowEditor(snag,index){
+  return '<details class="confirmed-snag-row-editor"><summary>Edit</summary><form id="confirmedSnag'+index+'" class="confirmed-snag-item">'+
+    field('description','Scope / work description','text','value="'+e(snag.description||'')+'"')+
+    field('qty','Qty','number','min=".01" step=".01" value="'+e(snag.qty)+'"')+
+    field('unit','Unit','text','value="'+e(snag.unit||'')+'"')+
+    '<label>Observation / recommended work<textarea name="notes">'+e(snag.notes||'')+'</textarea></label>'+
+    (snag.before?'<p class="meta">A before photo is saved. Select a file only to replace it.</p>':'')+
+    upload('before','Replace before photo')+
+    '<div class="snag-edit-actions"><button type="submit">Save snag changes</button><button type="button" class="secondary" id="deleteConfirmedSnag'+index+'">Delete snag point</button></div></form></details>';
 }
 function inspectionReport(c,rfq=false) {
   const details=inspectionFields(c);
@@ -1186,7 +1188,7 @@ function adminRfqIssuedView(c){
 function render() {
   const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
   search.oninput=render;
-  const visible=cases.map((c,i)=>({c,i})).filter(({c})=>[caseLabel(c),c.quotationReference||''].join(' ').toLocaleLowerCase().includes(query));
+  const visible=cases.map((c,i)=>({c,i})).filter(({c})=>[caseLabel(c),c.quotationReference||'',c.site||'',c.client||''].join(' ').toLocaleLowerCase().includes(query));
   for(const id of [...markedForDeletion])if(!cases.some(c=>c.id===id))markedForDeletion.delete(id);
   $('cases').innerHTML=visible.length?visible.map(({c,i})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button class="secondary" id="case'+i+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button></div>').join(''):'<p class="meta">No cases match this reference.</p>';
   for (const {c,i} of visible) $('case'+i).onclick=()=>{selected=c.id;render();};
@@ -1275,10 +1277,10 @@ function render() {
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
   $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+'<p class="meta">'+e(caseLabel(c))+' · '+e(c.client)+' · '+e(c.contact)+'</p>'+(c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+'<p>'+e(c.request)+'</p><p class="meta">CAFM '+e(c.inspection||'—')+' / '+e(c.reinstatement||'—')+'</p>'+
-    '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol><h2>'+steps[c.step]+'</h2>'+
+    '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
     (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
-    (c.snags.length&&c.step!==3?rows(c.step===1?['Line type','Reference','Scope','Qty','Evidence','Verification','Actions']:['Line type','Reference','Scope','Qty','Evidence','Verification'],c.snags.map((s,i)=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:[])])):'')+
+    (c.snags.length&&c.step!==3?rows(['Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):'')+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
     (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+
     c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+'</div>'+
