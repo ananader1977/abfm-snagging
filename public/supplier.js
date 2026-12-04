@@ -183,14 +183,14 @@ function renderAssigned(message){
   const stageNames=['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
   const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
   search.oninput=()=>renderAssigned(message);
-  const visible=supplierState.records.filter(record=>[record.id,record.tenantName,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
+  const visible=supplierState.records.filter(record=>[record.id,record.tenantName,record.building,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
   if(openCase&&!visible.some(record=>record.id===openCase))openCase=null;
   list.replaceChildren();
   if(!visible.length)list.append(Object.assign(document.createElement('p'),{textContent:query?'No cases match this reference.':'No cases available.',className:'meta'}));
   for(const record of visible){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
-    button.textContent=record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+record.site+' · '+(stageNames[record.step]||'Case');
+    button.textContent=record.id+' · '+record.site+(record.building?' · '+record.building:'')+(record.tenantName?' · '+record.tenantName:'')+' · '+(stageNames[record.step]||'Case');
     button.onclick=()=>{openCase=record.id;renderAssigned('');};
     list.append(button);
   }
@@ -210,7 +210,7 @@ function renderAssigned(message){
     (quotation.manualAttachment?.data?'<button type="button" class="download-manual-quote secondary" data-quote="'+index+'">Download manual quotation</button>':'')+'</section>').join('');
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
-  detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+(record.tenantName?' · '+e(record.tenantName):'')+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+(record.tenantName?'<p><strong>Tenant name:</strong> '+e(record.tenantName)+'</p>':'')+banner+
+  detail.innerHTML='<article><h1>'+e(record.site)+'</h1><p>'+e(record.id)+(record.tenantName?' · '+e(record.tenantName):'')+' · Current stage: <strong>'+e(stageTitle)+'</strong></p>'+(record.tenantName?'<p><strong>Tenant name:</strong> '+e(record.tenantName)+'</p>':'')+(record.building?'<p><strong>Building name:</strong> '+e(record.building)+'</p>':'')+banner+
     (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
     (record.quotations?.length?quotationCards:'')+signedWcr+
     (record.stage==='quotation'?quotationForm(record,c):rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
