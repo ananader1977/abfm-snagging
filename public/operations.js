@@ -190,6 +190,8 @@ function render(){
   const article=node('article');
   article.append(node('h1',record.site||'Snagging case'));
   article.append(node('p',record.id+(record.tenantName?' · '+record.tenantName:'')+' · '+(record.client||'')+' · '+(stages[record.step]||'Unknown stage'),'meta'));
+  const adminReturn=String(record.history?.[0]?.event||'').match(/^Administrator returned case to (.+?) · /);
+  if(adminReturn)article.append(node('p','Admin returned this case to '+adminReturn[1]+'. Continue the normal work for this stage using the controls below.','status'));
   article.append(node('h2','Workflow stages'));
   const workflow=node('ol');
   workflow.className='steps';

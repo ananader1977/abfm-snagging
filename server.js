@@ -363,6 +363,7 @@ async function stateApi(req,res,pathname,session){
       if(payload.action==='confirm-no-work'&&record.snags.length)return respondJson(res,400,{error:'This case still has snag items. Confirm those items or resolve them before selecting no reinstatement work.'});
       record.published=true;
       if(payload.action==='confirm-inspection'){
+        delete record.noWork;
         record.step=2;
         record.history.unshift({event:'Operations confirmed inspection and moved case to Snags Confirmed',time:new Date().toISOString()});
       }else{

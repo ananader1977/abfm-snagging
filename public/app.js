@@ -1439,6 +1439,8 @@ function render() {
     if(!Number.isInteger(target)||target<0||target>=c.step||!reason)throw Error('Choose an earlier step and enter a reason.');
     const hasRahatiQuote=c.bids.some(bid=>bid.supplier==='Rahati Bayti');
     c.step=target;
+    if(target<2)delete c.published;
+    if(target<11)delete c.noWork;
     if(target<5){delete c.award;delete c.awardedBid;}
     if(target<=4&&hasRahatiQuote)c.quoteResubmissionRequested=true;
     else delete c.quoteResubmissionRequested;
