@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const stages=['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
-let state=null,revision=null,selected=null;
+let state=null,revision=null,selected=null,creatingRequest=false;
 const money=value=>new Intl.NumberFormat('en-AE',{style:'currency',currency:'AED'}).format(value);
 const isRahati=value=>{const name=String(value||'').toLowerCase().replace(/[^a-z]/g,'');return name==='rahati'||(name.includes('rahati')&&(name.includes('bayti')||name.includes('baiti')));};
 function rahatiQuotations(record){const result=(record.bids||[]).filter(bid=>isRahati(bid.supplier));const selected=record.award&&isRahati(record.award)?record.bids?.[record.awardedBid]:null;if(selected&&!result.includes(selected))result.push(selected);return result;}
@@ -38,7 +38,7 @@ function renderInspectionSnags(article,record){
     if(line.before){
       const photo=document.createElement('img');photo.src=line.before;photo.alt='Before photo';photo.className='ops-snag-photo';content.append(photo);
     }
-    const actions=node('div');actions.className='ops-snag-actions';
+    const actions=node('div');actions.className='operation-form-actions';
     const edit=node('button','Edit','secondary');edit.type='button';
     const remove=node('button','Delete');remove.type='button';
     actions.append(edit,remove);card.append(content,actions);
@@ -110,12 +110,55 @@ function render(){
     button.style.width='100%';
     button.style.margin='8px 0';
     button.setAttribute('aria-pressed',String(record.id===selected));
-    button.addEventListener('click',()=>{selected=record.id;render();});
+    button.addEventListener('click',()=>{creatingRequest=false;selected=record.id;render();});
     list.append(button);
   }
   const record=visible.find(item=>item.id===selected);
   const detail=$('detail');
   detail.replaceChildren();
+  if(creatingRequest){
+    const article=node('article');
+    article.append(node('h1','New snagging request'));
+    article.append(node('p','Register a client request. It will be added to the shared case register with a new case ID.','meta'));
+    const form=document.createElement('form');form.id='operationRequestForm';
+    const addInput=(name,label,maxLength,required=false)=>{
+      const wrapper=node('label');wrapper.append(document.createTextNode(label));
+      const control=document.createElement('input');control.name=name;control.maxLength=maxLength;control.required=required;
+      wrapper.append(control);form.append(wrapper);
+    };
+    addInput('client','Client name',200,true);
+    addInput('site','Property / unit',300,true);
+    addInput('tenantName','Tenant name',200);
+    addInput('building','Building name',200);
+    addInput('contact','Requester / contact',200,true);
+    const requestLabel=node('label');requestLabel.append(document.createTextNode('Request details'));
+    const requestField=document.createElement('textarea');requestField.name='request';requestField.maxLength=5000;requestField.required=true;
+    requestLabel.append(requestField);form.append(requestLabel);
+    addInput('inspection','Inspection CAFM task ID',100);
+    addInput('reinstatement','Reinstatement CAFM task ID',100);
+    const actions=node('div');actions.className='ops-snag-actions';
+    const submit=node('button','Create request');submit.type='submit';
+    const cancel=node('button','Cancel','secondary');cancel.type='button';
+    actions.append(submit,cancel);form.append(actions);
+    const error=node('p');error.className='error';error.setAttribute('role','alert');error.hidden=true;
+    article.append(form,error);detail.append(article);
+    cancel.addEventListener('click',()=>{creatingRequest=false;render();});
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();submit.disabled=true;error.hidden=true;
+      try{
+        if(revision===null)throw Error('Wait until the live case register finishes loading, then try again.');
+        const fields=Object.fromEntries(new FormData(form));
+        const response=await fetch('/api/operations-action',{method:'PUT',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'register-case',revision,fields})});
+        const body=await response.json().catch(()=>null);
+        if(!response.ok)throw Error(body?.error||'Could not save the request.');
+        creatingRequest=false;selected=body.caseId;
+        await load();
+        $('syncStatus').textContent='Snagging request saved to the live database.';
+      }catch(err){error.textContent=err.message;error.hidden=false;submit.disabled=false;}
+    });
+    return;
+  }
   if(!record){
     detail.append(node('article','Select a case to view its Rahati quotation.'));
     return;
@@ -246,25 +289,14 @@ function render(){
   }
   detail.append(article);
 }
-const createForm=$('operationRequestForm');
-if(createForm)createForm.addEventListener('submit',async event=>{
-  event.preventDefault();
-  const submit=createForm.querySelector('button[type="submit"]');submit.disabled=true;
-  try{
-    const fields=Object.fromEntries(new FormData(createForm));
-    const response=await fetch('/api/operations-action',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'register-case',revision,fields})});
-    const body=await response.json().catch(()=>null);if(!response.ok)throw Error(body?.error||'Could not save request.');
-    createForm.reset();selected=body.caseId;await load();$('syncStatus').textContent='Snagging request saved to the live database.';
-  }catch(error){$('syncStatus').textContent=error.message;}
-  finally{submit.disabled=false;}
-});
+$('newRequest').addEventListener('click',()=>{creatingRequest=true;selected=null;$('caseSearch').value='';render();});
 async function load(){
   const status=$('syncStatus');
   $('refresh').disabled=true;
   try{
     const result=await request('/api/state');
     state=result.state;revision=result.revision;
-    if(!selected||!state.cases.some(item=>item.id===selected))selected=state.cases[0]?.id||null;
+    if(!creatingRequest&&(!selected||!state.cases.some(item=>item.id===selected)))selected=state.cases[0]?.id||null;
     status.textContent='Connected to the live database. Read-only Rahati quotations refresh automatically.';
     render();
   }catch(error){status.textContent=error.message;}
@@ -273,4 +305,4 @@ async function load(){
 $('refresh').addEventListener('click',load);
 if(globalThis.brand?.abfm)$('abfm').src=globalThis.brand.abfm;
 load();
-setInterval(()=>{if(!document.hidden)load();},15000);
+setInterval(()=>{if(!document.hidden&&!creatingRequest)load();},15000);

@@ -337,3 +337,5 @@ main{height:auto;min-height:calc(100vh - 90px);overflow:visible}
 .assigned-snag-actions{display:grid;grid-template-columns:84px;gap:6px;min-width:84px}
 .assigned-snag-actions button,.ops-snag-actions button{box-sizing:border-box;width:84px;min-width:84px;height:40px;min-height:40px;padding:8px 10px;margin:0;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .case-report-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}.case-report-actions button{margin:0}
+.operation-form-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.operation-form-actions button{width:auto;min-width:110px}
