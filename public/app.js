@@ -10,7 +10,7 @@ const total = c => c.snags.reduce((sum,s) => sum+Math.round(amount(s.rate,s.qty)
 const storeKey = 'abfm-snagging-demo-1';
 const catalogKey='abfm-boq-rate-card-v1';
 let cases=[],catalog=null,selected,revision=null;
-let writePending=false,formEdited=false;
+let writePending=false,formEdited=false,casePage=0;
 const markedForDeletion=new Set();
 const log = (c, event) => c.history.unshift({event, time:new Date().toISOString()});
 const caseLabel=c=>[c.id,c.tenantName,c.building].filter(Boolean).join(' · ');
@@ -1185,14 +1185,41 @@ function adminRfqIssuedView(c){
     '<p class="meta">Review the same confirmed scope, quantities and photos issued to Rahati.</p>'+
     rows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],lines)+'</section>';
 }
+function caseSearchText(c){
+  const snagTerms=(c.snags||[]).flatMap(item=>[item.ref,item.description,item.notes]);
+  const quoteTerms=(c.bids||[]).flatMap(item=>[item.reference,item.supplier]);
+  const historyTerms=(c.history||[]).map(item=>item.event);
+  return [c.id,c.reference,c.tenantName,c.building,c.site,c.client,c.contact,c.request,
+    c.quotationReference,c.inspection,c.reinstatement,c.order,c.ordered,steps[c.step],
+    ...snagTerms,...quoteTerms,...historyTerms].filter(Boolean).join(' ').toLocaleLowerCase();
+}
+function casePageSize(){
+  const columns=Number.parseInt(getComputedStyle($('cases')).getPropertyValue('--case-columns'),10)||5;
+  return columns*2;
+}
 function render() {
-  const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
-  search.oninput=render;
-  const visible=cases.map((c,i)=>({c,i})).filter(({c})=>[caseLabel(c),c.quotationReference||'',c.site||'',c.client||''].join(' ').toLocaleLowerCase().includes(query));
+  const search=$('caseSearch'),stageFilter=$('caseStageFilter');
+  const query=search.value.trim().toLocaleLowerCase(),stage=stageFilter.value;
+  search.oninput=()=>{casePage=0;render();};
+  stageFilter.onchange=()=>{casePage=0;render();};
+  const visible=cases.map((c,i)=>({c,i})).filter(({c})=>
+    (!stage||String(c.step)===stage)&&caseSearchText(c).includes(query));
   for(const id of [...markedForDeletion])if(!cases.some(c=>c.id===id))markedForDeletion.delete(id);
-  $('cases').innerHTML=visible.length?visible.map(({c,i})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button type="button" class="secondary" data-case-id="'+e(c.id)+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button></div>').join(''):'<p class="meta">No cases match this reference.</p>';
+  const pageSize=casePageSize(),pageCount=Math.max(1,Math.ceil(visible.length/pageSize));
+  casePage=Math.max(0,Math.min(casePage,pageCount-1));
+  const start=casePage*pageSize,pageCases=visible.slice(start,start+pageSize);
+  $('cases').innerHTML=visible.length?pageCases.map(({c})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button type="button" class="secondary" data-case-id="'+e(c.id)+'" '+(selected===c.id?'aria-current="true"':'')+'>'+e([c.id,c.tenantName,c.building,c.site,steps[c.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · '))+'</button></div>').join(''):'<p class="meta case-empty">No cases match these search filters.</p>';
   $('cases').onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button)return;selected=button.dataset.caseId;render();};
   document.querySelectorAll('.case-select input').forEach(box=>box.onchange=()=>{box.checked?markedForDeletion.add(box.value):markedForDeletion.delete(box.value);render();});
+  const pagination=$('casePagination');
+  if(visible.length){
+    const first=start+1,last=Math.min(start+pageSize,visible.length);
+    pagination.innerHTML='<span class="case-page-summary">Showing '+first+'–'+last+' of '+visible.length+' cases · 2 rows per page</span>'+
+      (pageCount>1?'<button type="button" class="secondary" data-page="'+(casePage-1)+'" '+(casePage===0?'disabled':'')+'>Previous</button>'+
+      '<span aria-live="polite">Page '+(casePage+1)+' of '+pageCount+'</span>'+
+      '<button type="button" class="secondary" data-page="'+(casePage+1)+'" '+(casePage===pageCount-1?'disabled':'')+'>Next</button>':'');
+  }else pagination.replaceChildren();
+  pagination.onclick=event=>{const button=event.target.closest?.('button[data-page]');if(!button||button.disabled)return;casePage=Number(button.dataset.page);render();};
   const deleteButton=$('deleteSelected');
   deleteButton.hidden=markedForDeletion.size===0;
   deleteButton.textContent='Delete selected ('+markedForDeletion.size+')';
@@ -1208,7 +1235,7 @@ function render() {
     }catch(error){$('syncStatus').textContent=error.message;}
     finally{deleteButton.disabled=false;render();}
   };
-  $('new').onclick=()=>{search.value='';selected=undefined;render();};
+  $('new').onclick=()=>{search.value='';stageFilter.value='';casePage=0;selected=undefined;render();};
   const catalog=activeBoq();
   $('new').disabled=false;
   $('boqFile').disabled=false;
