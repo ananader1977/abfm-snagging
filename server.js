@@ -223,8 +223,8 @@ function requestRole(req,pathname){
   let refererPath='';
   try{refererPath=new URL(req.headers.referer||'','http://localhost').pathname;}
   catch{}
-  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js')&&refererPath.startsWith('/supplier'))return 'rahati';
-  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js')&&refererPath.startsWith('/operations'))return 'operations';
+  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/supplier'))return 'rahati';
+  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/operations'))return 'operations';
   if(['/supplier','/supplier.js','/api/assigned','/api/supplier-action'].includes(pathname))return 'rahati';
   if(['/operations','/operations.js','/api/operations-action','/api/operations-rahati-search'].includes(pathname))return 'operations';
   return 'abfm';
