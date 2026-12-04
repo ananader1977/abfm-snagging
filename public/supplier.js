@@ -191,7 +191,7 @@ function renderAssigned(message){
   for(const record of visible.slice(0,supplierCaseLimit)){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
-    button.textContent=[record.id,record.tenantName,record.building,record.site,stageNames[record.step]||'Case'].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · ');
+    button.textContent=[record.id,record.tenantName,record.building,record.site].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · ');
     button.onclick=()=>{openCase=record.id;renderAssigned('');};
     list.append(button);
   }
