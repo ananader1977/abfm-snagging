@@ -209,9 +209,29 @@ const cleanup = setInterval(() => {
 }, 60 * 60 * 1000);
 cleanup.unref();
 
-function sessionCookie(req, token, maxAge) {
+function roleCookieName(role){
+  return role==='rahati'?'snagging_rahati_session':
+    role==='operations'?'snagging_operations_session':
+    role==='abfm'?'snagging_abfm_session':'snagging_session';
+}
+function cookieValue(req,name){
+  const entry=(req.headers.cookie||'').split(';').map(value=>value.trim()).find(value=>value.startsWith(name+'='));
+  const value=entry?.slice(name.length+1)||'';
+  return /^[a-f0-9]{64}$/.test(value)?value:null;
+}
+function requestRole(req,pathname){
+  let refererPath='';
+  try{refererPath=new URL(req.headers.referer||'','http://localhost').pathname;}
+  catch{}
+  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js')&&refererPath.startsWith('/supplier'))return 'rahati';
+  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js')&&refererPath.startsWith('/operations'))return 'operations';
+  if(['/supplier','/supplier.js','/api/assigned','/api/supplier-action'].includes(pathname))return 'rahati';
+  if(['/operations','/operations.js','/api/operations-action','/api/operations-rahati-search'].includes(pathname))return 'operations';
+  return 'abfm';
+}
+function sessionCookie(req, token, maxAge, role) {
   const secure = req.socket.encrypted || process.env.RENDER === 'true';
-  return 'snagging_session=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secure ? '; Secure' : '');
+  return roleCookieName(role) + '=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + maxAge + (secure ? '; Secure' : '');
 }
 
 function signIn(res, invalid = false) {
@@ -247,7 +267,7 @@ async function login(req, res) {
   }
   const token = randomBytes(32).toString('hex');
   await storeSession(token,identity);
-  res.writeHead(303, {Location:'/', 'Set-Cookie':sessionCookie(req, token, sessionSeconds)});
+  res.writeHead(303, {Location:identity.role==='rahati'?'/supplier':identity.role==='operations'?'/operations':'/', 'Set-Cookie':sessionCookie(req, token, sessionSeconds, identity.role)});
   res.end();
 }
 const routes = new Map([
@@ -531,7 +551,11 @@ async function handleRequest(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const pathname = req.url.split('?')[0];
-  const token = /(?:^|;\s*)snagging_session=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
+  const sessionRole=requestRole(req,pathname);
+  const cookieName=roleCookieName(sessionRole);
+  const namedToken=cookieValue(req,cookieName);
+  const legacyToken=cookieValue(req,'snagging_session');
+  const token=namedToken||legacyToken;
   const session=await loadSession(token);
   if(pathname.startsWith('/api/')){
     return stateApi(req,res,pathname,session).catch(error=>{
@@ -547,7 +571,9 @@ async function handleRequest(req, res) {
     }
     if (pathname === '/login') return login(req, res).catch(() => res.destroy());
     await removeSession(token);
-    res.writeHead(303, {Location:'/login', 'Set-Cookie':sessionCookie(req, '', 0)});
+    const clearCookies=[sessionCookie(req,'',0,session?.role||sessionRole)];
+    if(cookieName==='snagging_session')clearCookies.push(sessionCookie(req,'',0,null));
+    res.writeHead(303, {Location:'/login', 'Set-Cookie':clearCookies});
     return res.end();
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -582,6 +608,9 @@ async function handleRequest(req, res) {
       res.writeHead(403);
       return res.end('This page is restricted to ABFM accounts.');
     }
+  }else if(session?.role==='abfm'&&pathname==='/supplier'){
+    res.writeHead(303,{Location:'/'});
+    return res.end();
   }
   const asset = routes.get(pathname);
   if (!asset) {
