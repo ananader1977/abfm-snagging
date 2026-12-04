@@ -576,24 +576,6 @@ const port = Number(process.env.PORT ?? 3000);
 (async()=>{
   if(staging)await pool.query('CREATE SCHEMA IF NOT EXISTS '+schema);
   await storage.initialize();
-  const requestedTestCaseIds=['SG-1D7EE546','SG-1FF4AA3A'];
-  for(let attempt=0;attempt<3;attempt++){
-    const current=await storage.get();
-    const present=requestedTestCaseIds.filter(id=>current.state.cases.some(record=>record.id===id));
-    const missing=requestedTestCaseIds.filter(id=>!present.includes(id));
-    if(!present.length){
-      console.log('Requested test-case cleanup complete',JSON.stringify({deletedCaseIds:[],missingCaseIds:missing}));
-      break;
-    }
-    try{
-      const result=await storage.deleteCases(current.revision,present,'system:requested-test-cleanup');
-      console.log('Requested test-case cleanup complete',JSON.stringify({deletedCaseIds:result.deletedCaseIds,missingCaseIds:missing}));
-      break;
-    }catch(error){
-      if(error.status===409&&attempt<2)continue;
-      throw error;
-    }
-  }
   const referenceMap=Object.fromEntries(Array.from({length:73},(_,i)=>['New BOQ - '+(i+1),'Signed BOQ - '+(i+364)]));
   const migration=await storage.migrateBoqReferences(referenceMap);
   if(migration.itemCount||migration.catalogCount)console.log('BOQ reference migration applied',JSON.stringify(migration));
