@@ -386,7 +386,7 @@ async function stateApi(req,res,pathname,session){
   }
   if(mode==='operations-action'){
     if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information, confirm inspections, or issue RFQs.'});
-    if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation','confirm-inspection','confirm-no-work','issue-rfq'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
+    if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation','record-cs-approval','confirm-inspection','confirm-no-work','issue-rfq'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
     const {revision,state}=await storage.get();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     if(payload.action==='register-case'){
@@ -405,6 +405,19 @@ async function stateApi(req,res,pathname,session){
     }
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Case not found.'});
+    if(payload.action==='record-cs-approval'){
+      if(record.step!==5)return respondJson(res,409,{error:'CS approval can only be recorded at CS Approval.'});
+      const approver=typeof payload.fields?.approver==='string'?payload.fields.approver.trim():'';
+      if(!approver||approver.length>200)return respondJson(res,400,{error:'Enter the CS approver name (maximum 200 characters).'});
+      const bid=Number.isInteger(record.awardedBid)?record.bids[record.awardedBid]:null;
+      if(!bid||!record.award||bid.supplier!==record.award)return respondJson(res,409,{error:'The selected quotation is missing. Ask Admin to review the award.'});
+      const now=new Date().toISOString();
+      record.history.unshift({event:'CS approved by '+approver+' · quotation '+String(bid.reference||'')+' · recorded by '+identity.username,time:now});
+      record.step=6;
+      record.history.unshift({event:'Client Submission',time:now});
+      const saved=await storage.write(revision,state,identity.username,mode);
+      return respondJson(res,200,{saved:true,revision:saved.revision,csApproved:true});
+    }
     if(payload.action==='issue-rfq'){
       if(record.step!==2)return respondJson(res,409,{error:'RFQs can only be issued from Snags Confirmed.'});
       if(!Array.isArray(record.snags)||!record.snags.length)return respondJson(res,400,{error:'Add at least one confirmed snag before issuing an RFQ.'});

@@ -548,6 +548,29 @@ function render(){
     if(latest)article.append(section);else previousQuoteList.append(section);
   }
   if(quotations.length>1){previousQuoteDetails.append(previousQuoteList);article.append(previousQuoteDetails);}
+  if(record.step===5){
+    const form=node('form');
+    const label=node('label','CS approver');
+    const approver=node('input');approver.name='approver';approver.required=true;approver.maxLength=200;
+    label.append(approver);
+    const approve=node('button','Record CS approval');approve.type='submit';
+    const message=node('p');message.setAttribute('role','alert');
+    form.append(label,approve,message);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if(!approver.value.trim()){message.textContent='Enter the CS approver name.';return;}
+      approve.disabled=true;
+      try{
+        const response=await fetch('/api/operations-action',{method:'PUT',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({action:'record-cs-approval',caseId:record.id,fields:{approver:approver.value.trim()},revision})});
+        const body=await response.json().catch(()=>null);
+        if(!response.ok)throw Error(body?.error||'The server did not confirm CS approval.');
+        await load();
+        $('syncStatus').textContent='CS approval recorded. Case moved to Client Submission.';
+      }catch(error){message.textContent=error.message;$('syncStatus').textContent=error.message;approve.disabled=false;}
+    });
+    article.append(form);
+  }
   if(record.step===5&&quotations.length){
     const reject=node('button','Reject quotation · request Rahati resubmission','secondary');
     reject.type='button';
