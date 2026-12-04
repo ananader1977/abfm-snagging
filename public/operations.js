@@ -141,30 +141,39 @@ function renderConfirmedSnags(article,record){
   article.append(section);
 }
 function renderInspectionSnags(article,record){
-  if(record.step!==1)return;
+  if(record.step!==0&&record.step!==1)return;
+  const assigned=record.step===1;
   const section=node('section');section.className='ops-inspection-snags';
-  section.append(node('h2','Inspection Assigned · snag items'));
-  section.append(node('p','Edit or delete an item here before publishing the inspection.','meta'));
+  section.append(node('h2','Inspection'));
+  if(!assigned)section.append(node('p','Waiting for Admin to assign the inspection.','meta'));
   const items=Array.isArray(record.snags)?record.snags:[];
-  const advance=node('button',items.length?'Confirm inspection · advance to Snags Confirmed':'Confirm no reinstatement required');
-  advance.type='button';advance.style.margin='12px 0 16px';
-  advance.addEventListener('click',async()=>{
-    advance.disabled=true;
-    try{await submitOperationAction(record,items.length?'confirm-inspection':'confirm-no-work');}
-    catch(error){$('syncStatus').textContent=error.message;advance.disabled=false;}
-  });
-  section.append(advance);
-  if(!items.length)section.append(node('p','At least one snag item is required to move this case to Snags Confirmed.','meta'));
+  if(assigned){
+    const advance=node('button',items.length?'Confirm inspection · advance to Snags Confirmed':'Confirm no reinstatement required');
+    advance.type='button';advance.style.margin='12px 0 16px';
+    advance.addEventListener('click',async()=>{
+      advance.disabled=true;
+      try{await submitOperationAction(record,items.length?'confirm-inspection':'confirm-no-work');}
+      catch(error){$('syncStatus').textContent=error.message;advance.disabled=false;}
+    });
+    section.append(advance);
+  }
+  section.append(node('h3','Snag items'));
+  if(!items.length)section.append(node('p','No snag items recorded.','meta'));
   items.forEach((line,index)=>{
     const card=node('div');card.className='ops-snag-row';
     const content=node('div');content.className='ops-snag-content';
-    content.append(node('strong',(line.ref||'Snag '+(index+1))+' · '+(line.source==='Non-BOQ'?'Non-BOQ':'BOQ')));
+    content.append(node('strong',['Snag '+(index+1),line.ref,line.source==='Non-BOQ'?'Non-BOQ':'BOQ'].filter(Boolean).join(' · ')));
     const scope=node('p');scope.className='ops-snag-scope';scope.textContent=line.description||'';
     content.append(scope);
     const meta=node('p','Qty: '+String(line.qty??'')+' '+String(line.unit||''),'meta');content.append(meta);
     if(line.notes)content.append(node('p','Observation: '+line.notes,'meta'));
     if(line.before){
       const photo=document.createElement('img');photo.src=line.before;photo.alt='Before photo';photo.className='ops-snag-photo';content.append(photo);
+    }
+    if(!assigned){
+      card.append(content);
+      section.append(card);
+      return;
     }
     const actions=node('div');actions.className='operation-form-actions';
     const edit=node('button','Edit','secondary');edit.type='button';
@@ -391,12 +400,14 @@ function render(){
   }
   const article=node('article');
   article.append(node('h1',record.site||'Snagging case'));
-  const caseSummary=node('p',[record.id,record.tenantName,record.building,record.client,record.contact].filter(Boolean).join(' · '),'meta');
-  article.append(caseSummary);
-  if(record.step===2){
+  const earlyInspection=record.step===0||record.step===1;
+  const summary=[record.id,record.tenantName,record.building,record.client,record.contact].filter(value=>value&&value!==record.site);
+  article.append(node('p',[...new Set(summary)].join(' · '),'meta'));
+  if(earlyInspection||record.step===2){
     if(record.quotationReference)article.append(node('p','Quotation reference '+record.quotationReference,'meta'));
-    article.append(node('p',record.request||'—'));
-    article.append(node('p','CAFM '+(record.inspection||'—')+' / '+(record.reinstatement||'—'),'meta'));
+    if(record.request)article.append(node('p',record.request));
+    const cafmTasks=[...new Set([record.inspection,record.reinstatement].filter(Boolean))];
+    if(cafmTasks.length)article.append(node('p','CAFM '+cafmTasks.join(' / '),'meta'));
   }
   const adminReturn=String(record.history?.[0]?.event||'').match(/^Administrator returned case to (.+?) · /);
   if(adminReturn)article.append(node('p','Admin returned this case to '+adminReturn[1]+'. Continue the normal work for this stage using the controls below.','status'));
@@ -460,7 +471,7 @@ function render(){
   renderInspectionSnags(article,record);
   const quotations=rahatiQuotations(record);
   if(!quotations.length){
-    if(record.step!==1)article.append(node('p','The Rahati quotation will appear here after it is received.'));
+    if(!earlyInspection)article.append(node('p','The Rahati quotation will appear here after it is received.'));
     detail.append(article);
     return;
   }
@@ -469,21 +480,23 @@ function render(){
   const previousQuoteList=node('div');
   for(const [quoteIndex,bid] of quotations.entries()){
     const latest=quoteIndex===quotations.length-1;
-    const section=node('section');
-    section.append(node('h2',(latest?'Latest Rahati Bayti quotation':'Previous Rahati Bayti quotation')+' · '+(bid.reference||'Quotation')));
+    const section=node(earlyInspection?'details':'section');
+    section.append(node(earlyInspection?'summary':'h2',(latest?'Latest Rahati Bayti quotation':'Previous Rahati Bayti quotation')+' · '+(bid.reference||'Quotation')));
     section.append(node('p','Submitted total: '+money(bid.total||0)+' (AED)','meta'));
     const table=node('table');
     const head=node('thead'),headRow=node('tr');
-    ['Snag No.','BOQ Ref.','Work scope','Qty','Actual rate (AED)','Actual total (AED)','Client price (AED)','Client total (AED)'].forEach(label=>headRow.append(node('th',label)));
+    ['Snag No.',...(earlyInspection?[]:['BOQ Ref.','Work scope','Qty']),'Actual rate (AED)','Actual total (AED)','Client price (AED)','Client total (AED)'].forEach(label=>headRow.append(node('th',label)));
     head.append(headRow);table.append(head);
     const body=node('tbody');
     (record.snags||[]).forEach((line,index)=>{
       const rate=bid.rates?.[index]??0,clientRate=bid.customerRates?.[index]??null,qty=Number(line.qty||0);
       const row=node('tr');
       row.append(node('td',String(index+1)));
-      row.append(node('td',line.ref||''));
-      row.append(node('td',line.description||''));
-      row.append(node('td',String(line.qty??'')+' '+(line.unit||'')));
+      if(!earlyInspection){
+        row.append(node('td',line.ref||''));
+        row.append(node('td',line.description||''));
+        row.append(node('td',String(line.qty??'')+' '+(line.unit||'')));
+      }
       const rateCell=node('td',money(rate));
       const latestRevision=latest;
       if(latestRevision){rateCell.style.color='#13733f';rateCell.style.fontWeight='700';rateCell.title='Latest Rahati submission';}
@@ -493,7 +506,10 @@ function render(){
       row.append(node('td',Number.isFinite(clientRate)?money(Math.round(qty*clientRate*100)/100):'–'));
       body.append(row);
     });
-    table.append(body);section.append(table);
+    table.append(body);
+    const tableWrap=node('div',undefined,'wide');
+    tableWrap.append(table);
+    section.append(tableWrap);
     if(bid.manualAttachment?.data){
       const download=node('button','Download manual Rahati quotation','secondary');
       download.type='button';

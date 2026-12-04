@@ -1133,15 +1133,15 @@ function report(c,type) {
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
   dialog.showModal();
 }
-function bidComparison(c) {
+function bidComparison(c, useSnagNumbers=false) {
   const rahati=c.bids.filter(bid=>bid.supplier==='Rahati Bayti'),latest=rahati.at(-1),uplift=budgetUplift(c,latest);
   const summary=uplift?'<p>Combined Rahati actual cost '+money(uplift.budget/100)+' · Combined customer selling '+money(uplift.selling/100)+' · '+((uplift.selling/uplift.budget-1)*100).toFixed(2)+'% uplift'+(uplift.meets?' · Meets 21% rule':' · Below 21% rule')+'</p>':'';
   const notice=latest?rahatiBudgetNotice(c,latest.rates,c.snags.map(s=>vendorBudget(s,activeBoq())),latest.customerRates||[]):null;
   const flag=notice?'<p class="'+(notice.over?'error':'meta')+'">Combined target check: '+e(notice.text)+'</p>':'';
-  return summary+flag+rows(['Supplier / quotation','ABFM Ref.','Vendor Budget','Rahati actual cost / unit','ABFM BOQ Price','Rahati proposed customer price / unit','Pricing check'],c.bids.flatMap(b=>c.snags.map((s,i)=>{
+  return summary+flag+rows(['Supplier / quotation',useSnagNumbers?'Snag No.':'ABFM Ref.','Vendor Budget','Rahati actual cost / unit','ABFM BOQ Price','Rahati proposed customer price / unit','Pricing check'],c.bids.flatMap(b=>c.snags.map((s,i)=>{
     const rate=b.rates[i], proposed=customerPrice(b,i), changed=b.supplier==='Rahati Bayti'&&changedRate(s,rate);
     const quoteRate=changed?'<strong class="error">'+money(rate)+' · Changed</strong>':money(rate);
-    return [e(b.supplier+' / '+b.reference),e(s.ref),Number.isFinite(s.budget)?money(s.budget):'Review',quoteRate,
+    return [e(b.supplier+' / '+b.reference),useSnagNumbers?i+1:e(s.ref),Number.isFinite(s.budget)?money(s.budget):'Review',quoteRate,
       isNonBoq(s)?'N/A':Number.isFinite(s.rate)?money(s.rate):'Review',proposed===null?'—':money(proposed),
       uplift?.meets?'Pass':'<strong class="error">Combined price is below target</strong>'];
   })));
@@ -1264,6 +1264,7 @@ function render() {
       log(item,'Client request registered'); cases.push(item); selected=id;
     }); return;
   }
+  const earlyInspection=c.step===0||c.step===1;
   let panel='';
   if(c.step===0)panel=form('assign',field('engineer','ABFM Engineer')+optionalField('engineerEmail','Additional engineer email (optional)','email')+field('date','Inspection date','date'),'Assign inspection');
   if(c.step===1)panel=form('snag',select('scopeType','Line item type',['BOQ item','Non-BOQ item'])+
@@ -1305,11 +1306,22 @@ function render() {
   const rollbackPanel=c.step>0
     ?'<details class="admin-rollback"><summary>Admin: return this case to an earlier step</summary><form id="rollback"><label>Target step<select name="targetStep" required>'+steps.slice(0,c.step).map((name,index)=>'<option value="'+index+'">'+e(name)+'</option>').join('')+'</select></label>'+field('reason','Reason for returning the case')+'<button>Return case</button></form></details>'
     :'';
-  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+'<p class="meta">'+e(caseLabel(c))+' · '+e(c.client)+' · '+e(c.contact)+'</p>'+(c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+'<p>'+e(c.request)+'</p><p class="meta">CAFM '+e(c.inspection||'—')+' / '+e(c.reinstatement||'—')+'</p>'+
+  const summary=[c.id,c.tenantName,c.building,c.client,c.contact].filter(value=>value&&value!==c.site);
+  const cafmTasks=[...new Set([c.inspection,c.reinstatement].filter(Boolean))];
+  const pricing=c.bids.length?(earlyInspection
+    ?'<details><summary>Supplier rate comparison</summary>'+bidComparison(c,true)+'</details>'
+    :'<h3>Supplier rate comparison</h3>'+bidComparison(c)):'';
+  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+
+    '<p class="meta">'+[...new Set(summary)].map(e).join(' · ')+'</p>'+
+    (c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+
+    (c.request?'<p>'+e(c.request)+'</p>':'')+
+    (cafmTasks.length?'<p class="meta">CAFM '+cafmTasks.map(e).join(' / ')+'</p>':'')+
     '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol>'+
-    (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+panel+
-    (c.bids.length?'<h3>Supplier rate comparison</h3>'+bidComparison(c):'')+
-    (c.snags.length&&c.step!==3?rows(['Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):'')+
+    (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+
+    (earlyInspection?'<h2>Inspection</h2>':'')+panel+
+    (earlyInspection?'<h3>Snag items</h3>':'')+
+    (c.snags.length&&c.step!==3?rows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
+    pricing+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
     (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+
     c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index)=>button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join('')+'</div>'+
