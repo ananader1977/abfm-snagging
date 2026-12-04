@@ -6,9 +6,9 @@
   <title>Operations · ABFM Snagging</title>
   <meta name="theme-color" content="#313342">
   <link rel="manifest" href="/app.webmanifest">
-  <link rel="stylesheet" href="/style.css?v=operations-create-20261204-3">
+  <link rel="stylesheet" href="/style.css?v=horizontal-cases-20261204-1">
   <script defer src="/brand.js?v=case-doc-actions-20261204-1"></script>
-  <script defer src="/operations.js?v=restore-inspection-renderer-20261204-1"></script>
+  <script defer src="/operations.js?v=horizontal-cases-20261204-1"></script>
 </head>
 <body class="operations-page">
   <header>
@@ -18,16 +18,24 @@
     <button class="install secondary" id="installApp" type="button">Install app</button>
     <form class="logout" method="post" action="/logout"><button type="submit">Log out</button></form>
   </header>  <main>
-    <aside>
-      <h2>Quotation approvals</h2>
-      <p id="syncStatus" class="meta" role="status">Loading online records…</p>
-      <button id="refresh" class="secondary" type="button">Refresh live records</button><button id="newRequest" type="button">New snagging request</button>
-      <label for="caseSearch">Search case reference, tenant, or building</label>
-      <input id="caseSearch" type="search" placeholder="SG reference, quote reference, tenant, or building">
-      <label for="stageFilter">Filter by stage</label>
-      <select id="stageFilter"><option value="">All accessible stages</option></select>
-      <div id="cases"></div>
-    </aside>
+    <section class="case-browser" aria-label="Search and select cases">
+  <div class="case-browser-header">
+    <h2>Cases</h2>
+    <div class="case-browser-controls">
+      <button id="newRequest" type="button">New snagging request</button>
+      <button id="refresh" class="secondary" type="button">Refresh live records</button>
+      <label for="caseSearch">Search cases<input id="caseSearch" type="search" placeholder="Reference, tenant, building, client, quotation, CAFM ID, or scope"></label>
+      <label for="stageFilter">Filter by stage<select id="stageFilter"><option value="">All accessible stages</option></select></label>
+    </div>
+    <p id="syncStatus" class="meta case-sync-status" role="status">Loading online records…</p>
+  </div>
+  <div id="cases" class="case-grid"></div>
+  <nav class="case-pagination" aria-label="Case search pages" hidden>
+  <span class="case-page-summary" role="status"></span>
+  <button type="button" class="secondary" data-page-step="-1">Previous</button>
+  <button type="button" class="secondary" data-page-step="1">Next</button>
+</nav>
+</section>
     <section id="detail"><article><h1>Loading</h1></article></section>
   </main>
 </body>

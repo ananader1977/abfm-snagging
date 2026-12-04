@@ -1,7 +1,7 @@
 'use strict';
 const $=id=>document.getElementById(id);
 const stages=['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
-let state=null,revision=null,selected=null,creatingRequest=false,rahatiLookupTimer=null,rahatiLookupSequence=0;
+let state=null,revision=null,selected=null,creatingRequest=false;
 const money=value=>new Intl.NumberFormat('en-AE',{style:'currency',currency:'AED'}).format(value);
 const isRahati=value=>{const name=String(value||'').toLowerCase().replace(/[^a-z]/g,'');return name==='rahati'||(name.includes('rahati')&&(name.includes('bayti')||name.includes('baiti')));};
 function rahatiQuotations(record){const result=(record.bids||[]).filter(bid=>isRahati(bid.supplier));const selected=record.award&&isRahati(record.award)?record.bids?.[record.awardedBid]:null;if(selected&&!result.includes(selected))result.push(selected);return result;}
@@ -238,60 +238,107 @@ function renderRfqIssue(article,record){
   });
   section.append(form);article.append(section);
 }
-function render(){
-  const list=$('cases');
-  list.replaceChildren();
-  if(!state)return;
-  const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
-  const stageFilter=$('stageFilter');
-  if(!stageFilter.dataset.ready){
-    stages.forEach((label,index)=>{
-      const option=node('option',(index===3||index===9)?label+' · locked':label);
-      option.value=String(index);
-      stageFilter.append(option);
-    });
-    stageFilter.dataset.ready='true';
-  }
-  search.oninput=render;
-  stageFilter.onchange=render;
-  const selectedStage=stageFilter.value;
-  const visible=state.cases.filter(record=>
-    (!selectedStage||record.step===Number(selectedStage))&&
-    [record.id,record.tenantName,record.quotationReference,record.site,record.building,record.client].filter(Boolean).join(' ').toLocaleLowerCase().includes(query)
-  );
-  if(selected&&(!visible.some(record=>record.id===selected)||[3,9].includes(state.cases.find(record=>record.id===selected)?.step)))selected=null;
-  if(!visible.length)list.append(node('p',query?'No cases match this reference.':selectedStage?'No cases in this stage.':'No cases available.','meta'));
-  if(query.length>=2){
-    const seq=++rahatiLookupSequence;
-    clearTimeout(rahatiLookupTimer);
-    rahatiLookupTimer=setTimeout(async()=>{
-      try{
-        const response=await fetch('/api/operations-rahati-search?q='+encodeURIComponent(query),{cache:'no-store'});
-        const result=await response.json().catch(()=>null);
-        if(!response.ok||seq!==rahatiLookupSequence||$('caseSearch').value.trim().toLocaleLowerCase()!==query)return;
-        const matches=result?.records||[];
-        if(!matches.length)return;
-        list.append(node('h3','Cases assigned to Rahati Bayti'));
-        matches.forEach(record=>list.append(node('p',(record.site||'Property')+(record.building?' · '+record.building:'')+(record.tenantName?' · '+record.tenantName:'')+' · '+record.id+' · Under Rahati Bayti','status')));
-      }catch{}
-    },250);
-  }else{rahatiLookupSequence++;clearTimeout(rahatiLookupTimer);}
+function isLockedCase(record){
+  return record.locked||record.step===3||record.step===9;
+}
+const caseList=$('cases');
+const caseSearch=$('caseSearch');
+const stageFilter=$('stageFilter');
+const casePagination=document.querySelector('.case-pagination');
+const previousCasePage=casePagination.querySelector('[data-page-step="-1"]');
+const nextCasePage=casePagination.querySelector('[data-page-step="1"]');
+const casePageSummary=casePagination.querySelector('.case-page-summary');
+let casePage=0,renderedPageSize=0;
 
-  for(const record of visible){
-    const locked=record.locked||record.step===3||record.step===9;
-    const quoteReady=!locked&&rahatiQuotations(record).length>0;
-    const button=node('button',record.id+(record.tenantName?' · '+record.tenantName:'')+(record.building?' · '+record.building:'')+' · '+(locked?'🔒 Locked · ':'')+(stages[record.step]||'Unknown stage')+(quoteReady?' · Rahati quote received':''),'secondary');
+stages.forEach((label,index)=>{
+  const option=document.createElement('option');
+  option.value=String(index);
+  option.textContent=index===3||index===9?label+' · locked':label;
+  stageFilter.append(option);
+});
+
+function matchingCases(){
+  const words=caseSearch.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return state.cases.filter(record=>{
+    if(stageFilter.value!==''&&String(record.step)!==stageFilter.value)return false;
+    if(!words.length)return true;
+    const searchText=[record.id,record.tenantName,record.building,record.site,record.client,
+      record.quotationReference,record.inspection,record.reinstatement,stages[record.step],
+      ...(record.snags||[]).flatMap(item=>[item.ref,item.description]),
+      ...(record.bids||[]).map(quote=>quote.reference)].filter(Boolean).join(' ').toLocaleLowerCase();
+    return words.every(word=>searchText.includes(word));
+  });
+}
+
+function casePageSize(){
+  const columns=Number.parseInt(getComputedStyle(caseList).getPropertyValue('--case-columns'),10)||5;
+  return columns*2;
+}
+
+function renderCaseList(visible=matchingCases()){
+  renderedPageSize=casePageSize();
+  const pageCount=Math.max(1,Math.ceil(visible.length/renderedPageSize));
+  casePage=Math.max(0,Math.min(casePage,pageCount-1));
+  const start=casePage*renderedPageSize;
+  const cards=visible.slice(start,start+renderedPageSize).map(record=>{
+    const button=document.createElement('button');
     button.type='button';
-    button.disabled=locked;
-    button.title=locked?'Locked for Operations at '+(stages[record.step]||'this stage'):'Open case';
-    button.style.width='100%';
-    button.style.margin='8px 0';
-    button.setAttribute('aria-pressed',String(record.id===selected));
-    button.setAttribute('aria-disabled',String(locked));
+    button.className='secondary case-card';
     button.dataset.caseId=record.id;
-    list.append(button);
+    if(record.id===selected)button.setAttribute('aria-current','true');
+    const locked=isLockedCase(record);
+    button.disabled=locked;
+    const status=locked?'Locked · Under Rahati Bayti':rahatiQuotations(record).length?'Rahati quote received':'';
+    button.textContent=[record.id,record.tenantName,record.building,record.site,stages[record.step],status]
+      .filter(Boolean).filter((value,index,values)=>values.indexOf(value)===index).join(' · ');
+    return button;
+  });
+  if(!cards.length){
+    const empty=document.createElement('p');
+    empty.className='meta case-empty';
+    empty.textContent=caseSearch.value.trim()||stageFilter.value?'No cases match these search filters.':'No cases available.';
+    cards.push(empty);
   }
-  list.onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button||button.disabled)return;creatingRequest=false;selected=button.dataset.caseId;render();};
+  caseList.replaceChildren(...cards);
+  casePagination.hidden=!visible.length;
+  casePageSummary.textContent=visible.length
+    ?'Showing '+(start+1)+'–'+Math.min(start+renderedPageSize,visible.length)+' of '+visible.length+' cases · Page '+(casePage+1)+' of '+pageCount
+    :'';
+  previousCasePage.disabled=casePage===0;
+  nextCasePage.disabled=casePage===pageCount-1;
+}
+
+function resetCaseSearchPage(){
+  casePage=0;
+  render();
+}
+caseSearch.addEventListener('input',resetCaseSearchPage);
+stageFilter.addEventListener('change',resetCaseSearchPage);
+caseList.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-case-id]');
+  if(!button||button.disabled)return;
+  creatingRequest=false;
+  selected=button.dataset.caseId;
+  render();
+});
+casePagination.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-page-step]');
+  if(!button||button.disabled)return;
+  casePage+=Number(button.dataset.pageStep);
+  renderCaseList();
+});
+window.addEventListener('resize',()=>{
+  if(!renderedPageSize||renderedPageSize===casePageSize())return;
+  const previousStart=casePage*renderedPageSize;
+  casePage=Math.floor(previousStart/casePageSize());
+  renderCaseList();
+},{passive:true});
+
+function render(){
+  if(!state)return;
+  const visible=matchingCases();
+  if(selected&&!visible.some(record=>record.id===selected&&!isLockedCase(record)))selected=null;
+  renderCaseList(visible);
   const record=visible.find(item=>item.id===selected);
   const detail=$('detail');
   detail.replaceChildren();
@@ -484,7 +531,14 @@ function render(){
   }
   detail.append(article);
 }
-$('newRequest').addEventListener('click',()=>{creatingRequest=true;selected=null;$('caseSearch').value='';render();});
+$('newRequest').addEventListener('click',()=>{
+  creatingRequest=true;
+  selected=null;
+  caseSearch.value='';
+  stageFilter.value='';
+  casePage=0;
+  render();
+});
 async function load(manual=false){
   const status=$('syncStatus');
   $('refresh').disabled=true;

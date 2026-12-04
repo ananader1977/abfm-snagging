@@ -1,7 +1,7 @@
 'use strict';
 
 let supplierState={revision:null,records:[]};
-let openCase,supplierFormEdited=false,supplierCaseLimit=10,supplierLastSearch='';
+let openCase,supplierFormEdited=false;
 document.addEventListener('input',event=>{if(event.target.closest('form'))supplierFormEdited=true;});
 const showError=message=>{
   const target=$('supplierError');
@@ -16,6 +16,7 @@ async function loadAssigned(message=''){
   supplierFormEdited=false;
   if(!result.records.some(record=>record.id===openCase))openCase=result.records[0]?.id;
   renderAssigned(message);
+  $('supplierStatus').textContent='Connected to the server.';
 }
 async function supplierWrite(record,action,data){
   const response=await fetch('/api/supplier-action',{method:'PUT',headers:{'Content-Type':'application/json'},
@@ -178,35 +179,110 @@ function reinspectionForm(record,c){
       '<label>Work completed / remarks<textarea name="work'+i+'">'+e(draft.lines[i].work)+'</textarea></label></fieldset>').join('')+
     '<button type="button" id="supplierWcrPreview">Save draft and preview WCR</button><button type="submit">Submit Work Completion Report to ABFM</button></form>';
 }
-function renderAssigned(message){
-  const list=$('supplierCases');
-  const stageNames=['Received','Inspection Assigned','Snags Confirmed','RFQ Issued','Quote Received','CS Approval','Client Submission','Client Approval','Authorized','In Progress','Reinspection','Closed'];
-  const search=$('caseSearch'),query=search.value.trim().toLocaleLowerCase();
-  search.oninput=()=>{supplierCaseLimit=10;supplierLastSearch=search.value.trim();renderAssigned(message);};
-  if(supplierLastSearch!==search.value.trim()){supplierCaseLimit=10;supplierLastSearch=search.value.trim();}
-  const visible=supplierState.records.filter(record=>[record.id,record.tenantName,record.building,record.site,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
-  if(openCase&&!visible.some(record=>record.id===openCase))openCase=null;
-  list.replaceChildren();
-  if(!visible.length)list.append(Object.assign(document.createElement('p'),{textContent:query?'No cases match this reference.':'No cases available.',className:'meta'}));
-  for(const record of visible.slice(0,supplierCaseLimit)){
+const caseList=$('supplierCases');
+const caseSearch=$('caseSearch');
+const stageFilter=$('stageFilter');
+const casePagination=document.querySelector('.case-pagination');
+const previousCasePage=casePagination.querySelector('[data-page-step="-1"]');
+const nextCasePage=casePagination.querySelector('[data-page-step="1"]');
+const casePageSummary=casePagination.querySelector('.case-page-summary');
+let casePage=0,renderedPageSize=0;
+
+steps.forEach((label,index)=>{
+  const option=document.createElement('option');
+  option.value=String(index);
+  option.textContent=label;
+  stageFilter.append(option);
+});
+
+function matchingCases(){
+  const words=caseSearch.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  return supplierState.records.filter(record=>{
+    if(stageFilter.value!==''&&String(record.step)!==stageFilter.value)return false;
+    if(!words.length)return true;
+    const searchText=[record.id,record.tenantName,record.building,record.site,record.client,
+      record.quotationReference,record.inspection,record.reinstatement,steps[record.step],
+      ...(record.items||[]).flatMap(item=>[item.ref,item.description]),
+      ...(record.quotations||[]).map(quote=>quote.reference)].filter(Boolean).join(' ').toLocaleLowerCase();
+    return words.every(word=>searchText.includes(word));
+  });
+}
+
+function casePageSize(){
+  const columns=Number.parseInt(getComputedStyle(caseList).getPropertyValue('--case-columns'),10)||5;
+  return columns*2;
+}
+
+function renderCaseList(visible=matchingCases()){
+  renderedPageSize=casePageSize();
+  const pageCount=Math.max(1,Math.ceil(visible.length/renderedPageSize));
+  casePage=Math.max(0,Math.min(casePage,pageCount-1));
+  const start=casePage*renderedPageSize;
+  const cards=visible.slice(start,start+renderedPageSize).map(record=>{
     const button=document.createElement('button');
-    button.type='button';button.className='secondary';
-    button.textContent=[record.id,record.tenantName,record.building,stageNames[record.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · ');
+    button.type='button';
+    button.className='secondary case-card';
     button.dataset.caseId=record.id;
-    list.append(button);
+    if(record.id===openCase)button.setAttribute('aria-current','true');
+    button.textContent=[record.id,record.tenantName,record.building,record.site,steps[record.step]]
+      .filter(Boolean).filter((value,index,values)=>values.indexOf(value)===index).join(' · ');
+    return button;
+  });
+  if(!cards.length){
+    const empty=document.createElement('p');
+    empty.className='meta case-empty';
+    empty.textContent=caseSearch.value.trim()||stageFilter.value?'No cases match these search filters.':'No cases available.';
+    cards.push(empty);
   }
-  if(visible.length>supplierCaseLimit){const more=document.createElement('button');more.type='button';more.className='secondary';more.dataset.loadMore='true';more.textContent='Show more to load more cases';list.append(more);}
-  list.onclick=event=>{const button=event.target.closest?.('button');if(!button)return;if(button.dataset.loadMore){supplierCaseLimit+=10;renderAssigned(message);return;}if(button.dataset.caseId){openCase=button.dataset.caseId;renderAssigned('');}};
+  caseList.replaceChildren(...cards);
+  casePagination.hidden=!visible.length;
+  casePageSummary.textContent=visible.length
+    ?'Showing '+(start+1)+'–'+Math.min(start+renderedPageSize,visible.length)+' of '+visible.length+' cases · Page '+(casePage+1)+' of '+pageCount
+    :'';
+  previousCasePage.disabled=casePage===0;
+  nextCasePage.disabled=casePage===pageCount-1;
+}
+
+function resetCaseSearchPage(){
+  casePage=0;
+  renderAssigned();
+}
+caseSearch.addEventListener('input',resetCaseSearchPage);
+stageFilter.addEventListener('change',resetCaseSearchPage);
+caseList.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-case-id]');
+  if(!button||button.disabled)return;
+  openCase=button.dataset.caseId;
+  renderAssigned();
+});
+casePagination.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-page-step]');
+  if(!button||button.disabled)return;
+  casePage+=Number(button.dataset.pageStep);
+  renderCaseList();
+});
+window.addEventListener('resize',()=>{
+  if(!renderedPageSize||renderedPageSize===casePageSize())return;
+  const previousStart=casePage*renderedPageSize;
+  casePage=Math.floor(previousStart/casePageSize());
+  renderCaseList();
+},{passive:true});
+
+function renderAssigned(message=''){
+  if(supplierState.revision===null)return;
+  const visible=matchingCases();
+  if(openCase&&!visible.some(record=>record.id===openCase))openCase=null;
+  renderCaseList(visible);
   const record=visible.find(row=>row.id===openCase);
   const detail=$('supplierDetail');
   const banner='<p role="status">'+e(message)+'</p><p id="supplierError" class="error" role="alert"></p>';
-  if(!record){detail.innerHTML='<article><h1>'+(query?'No matching cases':'No supplier cases available')+'</h1>'+banner+'</article>';return;}
+  if(!record){detail.innerHTML='<article><h1>'+(visible.length?'Select a case':'No matching cases')+'</h1>'+banner+'</article>';return;}
   const c={id:record.id,site:record.site,client:record.client,contact:record.contact,building:record.building,tenantName:record.tenantName||'',
     inspection:record.inspection,reinstatement:record.reinstatement,request:record.request,quotationReference:record.quotationReference,
     order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rahatiQuotationDetails:record.quotations?.at(-1)?.details||{},rfq:{instructions:record.instructions,deadline:record.deadline}};
   const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
     '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
-  const workflow='<ol class="steps">'+stageNames.map((label,index)=>'<li'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
+  const workflow='<ol class="steps">'+steps.map((label,index)=>'<li'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
   const caseInfo='<p class="meta">'+[record.id,record.client,record.contact,record.building||record.site,record.tenantName].filter(Boolean).map(e).join(' · ')+'</p>'+
     '<details class="supplier-case-details"><summary>Case details</summary><p><strong>Quotation reference:</strong> '+e(record.quotationReference||'—')+'</p>'+
     '<p><strong>Request:</strong> '+e(record.request||'—')+'</p>'+
@@ -328,9 +404,18 @@ function renderAssigned(message){
     });
   }
 }
-$('supplierRefresh').onclick=()=>loadAssigned().catch(error=>showError(error.message));
+$('supplierRefresh').onclick=async()=>{
+  const refresh=$('supplierRefresh');
+  refresh.disabled=true;
+  try{
+    await loadAssigned();
+    $('supplierStatus').textContent='Refresh complete. Assigned cases are current.';
+  }catch(error){$('supplierStatus').textContent=error.message;}
+  finally{refresh.disabled=false;}
+};
 loadAssigned().catch(error=>{
   $('supplierDetail').innerHTML='<article><p id="supplierError" class="error" role="alert"></p></article>';
+  $('supplierStatus').textContent=error.message;
   showError(error.message);
 });
 setInterval(()=>{if(!document.hidden&&!supplierFormEdited&&!document.querySelector('dialog[open]'))loadAssigned().catch(error=>showError(error.message));},15000);
