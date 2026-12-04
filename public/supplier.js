@@ -192,10 +192,11 @@ function renderAssigned(message){
     const button=document.createElement('button');
     button.type='button';button.className='secondary';
     button.textContent=[record.id,record.tenantName,record.building,stageNames[record.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · ');
-    button.onclick=()=>{openCase=record.id;renderAssigned('');};
+    button.dataset.caseId=record.id;
     list.append(button);
   }
-  if(visible.length>supplierCaseLimit){const more=document.createElement('button');more.type='button';more.className='secondary';more.textContent='Show more to load more cases';more.onclick=()=>{supplierCaseLimit+=10;renderAssigned(message);};list.append(more);}
+  if(visible.length>supplierCaseLimit){const more=document.createElement('button');more.type='button';more.className='secondary';more.dataset.loadMore='true';more.textContent='Show more to load more cases';list.append(more);}
+  list.onclick=event=>{const button=event.target.closest?.('button');if(!button)return;if(button.dataset.loadMore){supplierCaseLimit+=10;renderAssigned(message);return;}if(button.dataset.caseId){openCase=button.dataset.caseId;renderAssigned('');}};
   const record=visible.find(row=>row.id===openCase);
   const detail=$('supplierDetail');
   const banner='<p role="status">'+e(message)+'</p><p id="supplierError" class="error" role="alert"></p>';

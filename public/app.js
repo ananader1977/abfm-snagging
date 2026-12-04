@@ -1190,8 +1190,8 @@ function render() {
   search.oninput=render;
   const visible=cases.map((c,i)=>({c,i})).filter(({c})=>[caseLabel(c),c.quotationReference||'',c.site||'',c.client||''].join(' ').toLocaleLowerCase().includes(query));
   for(const id of [...markedForDeletion])if(!cases.some(c=>c.id===id))markedForDeletion.delete(id);
-  $('cases').innerHTML=visible.length?visible.map(({c,i})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button class="secondary" id="case'+i+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button></div>').join(''):'<p class="meta">No cases match this reference.</p>';
-  for (const {c,i} of visible) $('case'+i).onclick=()=>{selected=c.id;render();};
+  $('cases').innerHTML=visible.length?visible.map(({c,i})=>'<div class="case-row"><label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label><button type="button" class="secondary" data-case-id="'+e(c.id)+'">'+e(caseLabel(c))+' · '+e(c.site)+'</button></div>').join(''):'<p class="meta">No cases match this reference.</p>';
+  $('cases').onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button)return;selected=button.dataset.caseId;render();};
   document.querySelectorAll('.case-select input').forEach(box=>box.onchange=()=>{box.checked?markedForDeletion.add(box.value):markedForDeletion.delete(box.value);render();});
   const deleteButton=$('deleteSelected');
   deleteButton.hidden=markedForDeletion.size===0;

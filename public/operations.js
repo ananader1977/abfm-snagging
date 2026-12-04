@@ -221,9 +221,10 @@ function render(){
     button.style.margin='8px 0';
     button.setAttribute('aria-pressed',String(record.id===selected));
     button.setAttribute('aria-disabled',String(locked));
-    if(!locked)button.addEventListener('click',()=>{creatingRequest=false;selected=record.id;render();});
+    button.dataset.caseId=record.id;
     list.append(button);
   }
+  list.onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button||button.disabled)return;creatingRequest=false;selected=button.dataset.caseId;render();};
   const record=visible.find(item=>item.id===selected);
   const detail=$('detail');
   detail.replaceChildren();
