@@ -1397,10 +1397,10 @@ function render() {
     (c.step===5?'<details><summary>Documents and quotations</summary>':'')+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
     (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+
-    (c.step===4?'':c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index,all)=>c.step===5&&bid!==(c.bids[c.awardedBid]?.supplier==='Rahati Bayti'?c.bids[c.awardedBid]:all.at(-1))?'':button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join(''))+
+    (c.step===4?'':c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index,all)=>(c.step===5||(operationsMode&&c.step===9))&&bid!==(c.bids[c.awardedBid]?.supplier==='Rahati Bayti'?c.bids[c.awardedBid]:all.at(-1))?'':button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join(''))+
     (c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
-    (c.bids.length&&c.step!==3&&c.step!==4&&c.step!==5?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
-     (c.step!==4&&hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
+    (c.bids.length&&c.step!==3&&c.step!==4&&c.step!==5&&!(operationsMode&&c.step===9)?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
+     (c.step!==4&&!(operationsMode&&c.step===9)&&hasRahatiClientPreview(c)?button('rahatiClientPreview','Preview Rahati Client · Print PDF')+' ':'')+
     
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+ '</div>'+(c.step===5?'</details>':'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
