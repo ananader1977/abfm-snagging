@@ -15,7 +15,7 @@ const schema=testSchema||'snagging_stage';
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:30000,
   ...(staging?{options:'-c search_path='+schema}:{})});
 const storage=new CentralStorage(pool);
-const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const tls=require('node:tls');
 const smtpUser=process.env.SMTP_USER||'ananader1@gmail.com';
 const smtpPass=process.env.SMTP_PASS;
@@ -334,7 +334,7 @@ async function stateApi(req,res,pathname,session){
       const limits={client:200,site:300,tenantName:200,building:200,contact:200,request:5000,inspection:100,reinstatement:100};
       if(Object.entries(fields).some(([key,value])=>!Object.hasOwn(limits,key)||typeof value!=='string'||value.length>limits[key]))
         return respondJson(res,400,{error:'Submit valid request details.'});
-      const record={id:'SG-'+crypto.randomUUID().slice(0,8).toUpperCase(),...Object.fromEntries(Object.keys(limits).map(key=>[key,String(fields[key]||'').trim()])),step:0,snags:[],bids:[],history:[{event:'Operations registered client snagging request',time:new Date().toISOString()}]};
+      const record={id:'SG-'+randomUUID().slice(0,8).toUpperCase(),...Object.fromEntries(Object.keys(limits).map(key=>[key,String(fields[key]||'').trim()])),step:0,snags:[],bids:[],history:[{event:'Operations registered client snagging request',time:new Date().toISOString()}]};
       if(!record.client||!record.site||!record.contact||!record.request)return respondJson(res,400,{error:'Complete client, property, contact, and request details.'});
       const ids=[record.inspection,record.reinstatement].filter(Boolean);
       if(state.cases.some(c=>ids.some(id=>id===String(c.inspection||'').trim()||id===String(c.reinstatement||'').trim())))

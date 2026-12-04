@@ -12,7 +12,7 @@ const catalogKey='abfm-boq-rate-card-v1';
 let cases=[],catalog=null,selected,revision=null;
 let writePending=false,formEdited=false;
 const log = (c, event) => c.history.unshift({event, time:new Date().toISOString()});
-const caseLabel=c=>[c.id,c.tenantName].filter(Boolean).join(' · ');
+const caseLabel=c=>[c.id,c.tenantName,c.building].filter(Boolean).join(' · ');
 const move = (c, step) => { c.step=step; log(c,steps[step]); };
 
 function deviceRecords(){
