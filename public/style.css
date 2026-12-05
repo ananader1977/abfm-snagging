@@ -619,3 +619,9 @@ body.operations-page .admin-tools[hidden]{display:none!important}
   body.admin-page #detail article :is(form,details,section){min-width:0;max-width:100%}
   body.admin-page dialog>button{margin:4px 0;display:block;width:100%;min-width:0}
 }
+
+/* Align Operations header actions with Admin and Rahati on desktop. */
+@media screen and (min-width:521px){
+  body.operations-page>header>div{margin-right:auto;min-width:0}
+  body.operations-page>header>.install,body.operations-page>header>.logout{flex:0 0 auto;margin:0}
+}
