@@ -661,7 +661,10 @@ function rahatiQuotationFilename(c,reference,view,template){
   return ['RB-QR',safe(c.client)||'Client',safe(reference)||'Quotation',view,safe(template)].filter(Boolean).join('-');
 }
 function printRahatiQuotation(c,reference,view,template){
-  const previous=document.title,name=rahatiQuotationFilename(c,reference,view,template);
+  printWithDocumentTitle(rahatiQuotationFilename(c,reference,view,template));
+}
+function printWithDocumentTitle(name){
+  const previous=document.title;
   let timer;
   const restore=()=>{document.title=previous;clearTimeout(timer);window.removeEventListener('afterprint',restore);};
   document.title=name;
@@ -856,8 +859,14 @@ function confirmedSnagRowEditor(snag,index){
     upload('before','Replace before photo')+
     '<div class="snag-edit-actions"><button type="submit">Save snag changes</button><button type="button" class="secondary" id="deleteConfirmedSnag'+index+'">Delete snag point</button></div></form></details>';
 }
-function inspectionReport(c,rfq=false) {
+function inspectionReportNumber(c,snag,details=inspectionFields(c)) {
+  const tenant=String(details.tenant||c.tenantName||'').trim();
+  const building=String(details.building||c.building||c.site||'').trim();
+  return [snag?'SN':'IN',tenant,building].filter(Boolean).join('-');
+}
+function inspectionReport(c,rfq=false,snag=false) {
   const details=inspectionFields(c);
+  const reportNumber=inspectionReportNumber(c,snag,details);
   const date=details.date.split('-').reverse().join('/');
   const ackDate=details.ackDate.split('-').reverse().join('/');
   const logo = globalThis.brand?.abfm || 'abfm.jpg';
@@ -884,8 +893,8 @@ function inspectionReport(c,rfq=false) {
       (c.snags.some(isNonBoq)?'<p><strong>Non-BOQ custom scope:</strong> These items are outside the approved BOQ. Rahati must price each separately and provide both its actual cost and proposed customer price. Enter the actual cost net of any agreed discount.</p>':'')+
       '</div>':'';
     return '<section class="inspection-sheet"><div class="inspection-heading"><img src="'+e(logo)+'" alt="Al Bonian FM">'+
-      '<h2 id="inspection-title-'+index+'">'+(rfq?'Request for Quotation (RFQ)':'End of Lease Inspection Report')+'</h2></div>'+
-      '<div class="inspection-meta"><div><strong>Building Name:</strong> '+e(details.building)+'</div><div><strong>Case Reference:</strong> '+e(caseLabel(c))+'</div><div><strong>Tenant Name:</strong> '+e(details.tenant||'–')+'</div><div><strong>Location:</strong> '+e(details.location)+'</div>'+
+      '<h2 id="inspection-title-'+index+'">'+(rfq?'Request for Quotation (RFQ)':snag?'Snag Report':'End of Lease Inspection Report')+'</h2></div>'+
+      '<div class="inspection-meta"><div><strong>Building Name:</strong> '+e(details.building)+'</div><div><strong>Case Reference:</strong> '+e(caseLabel(c))+'</div>'+(!rfq?'<div><strong>Report No.:</strong> '+e(reportNumber)+'</div>':'')+'<div><strong>Tenant Name:</strong> '+e(details.tenant||'–')+'</div><div><strong>Location:</strong> '+e(details.location)+'</div>'+
       '<div><strong>Survey Date:</strong> '+e(date)+'</div><div><strong>Task ID:</strong> '+e(details.task||c.inspection||c.id)+'</div><div><strong>Inspector:</strong> '+e(details.engineer)+'</div>'+
       '<div class="inspection-count">Composed of '+pages.length+(pages.length===1?' Page':' Pages')+'</div></div>'+
       '<table class="inspection-table '+(rfq?'rfq-table':'')+'"><colgroup><col><col><col><col><col></colgroup>'+
@@ -1104,6 +1113,7 @@ function workCompletionReport(c){
 }
 function report(c,type,selectedRahatiBid) {
   const inspection = type === 'Inspection report';
+  const snag = type === 'Snag report';
   const rfqDocument = type === 'RFQ document';
   const tenant=type==='Tenant quotation';
   const quote=tenant||type==='DP World quotation';
@@ -1119,7 +1129,7 @@ function report(c,type,selectedRahatiBid) {
   const heads=['No.','Work details','Before photo','After photo','Supplier remarks','Verified status'];
   const lines=wcr?c.snags.map((s,i)=>[i+1,e(s.description),photo(s.before,'Before'),photo(s.after,'After'),e(c.supplierWcr?.lines[i]?.work||''),e(s.result||'Pending Engineer verification')]):[];
   const dialog=document.createElement('dialog');
-  if (inspection||rfqDocument) {
+  if (inspection||snag||rfqDocument) {
     dialog.classList.add('inspection-dialog');
     dialog.setAttribute('aria-labelledby','inspection-title-0');
   }
@@ -1128,14 +1138,21 @@ function report(c,type,selectedRahatiBid) {
     dialog.setAttribute('aria-labelledby',rahatiPreview?'rahati-quote-title':'quote-title');
   }
   if(wcr)dialog.classList.add('work-completion-dialog');
-  dialog.innerHTML=(inspection ? '<div class="inspection-document">'+inspectionReport(c)+'</div>' : rfqDocument ? '<div class="inspection-document">'+inspectionReport(c,true)+'</div>' : rahatiPreview ? rahatiQuotationDocument(clientPreview,rahatiBid.reference,clientPreviewRates,rahatiBid.template||'detailed',[],true) : quote ? quotationDocument(c,tenant) : wcr ? workCompletionReport(c) : '<h2>'+type+'</h2><p>Client '+e(c.client)+' · Location '+e(c.site)+' · Task ID '+e(c.inspection||c.id)+'</p>'+
+  dialog.innerHTML=(inspection||snag ? '<div class="inspection-document">'+inspectionReport(c,false,snag)+'</div>' : rfqDocument ? '<div class="inspection-document">'+inspectionReport(c,true)+'</div>' : rahatiPreview ? rahatiQuotationDocument(clientPreview,rahatiBid.reference,clientPreviewRates,rahatiBid.template||'detailed',[],true) : quote ? quotationDocument(c,tenant) : wcr ? workCompletionReport(c) : '<h2>'+type+'</h2><p>Client '+e(c.client)+' · Location '+e(c.site)+' · Task ID '+e(c.inspection||c.id)+'</p>'+
     rows(heads,lines))+
     (inspection&&!(operationsMode&&[3,9].includes(c.step))?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
     (quote&&c.step<7&&!(operationsMode&&[3,9].includes(c.step))?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
     '<button class="print">Print / Save PDF</button> '+(quote?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
     '<button class="dismiss secondary">Close</button>';
   document.body.append(dialog);
-  dialog.querySelector('.print').onclick=()=>rahatiPreview&&rahatiBid?printRahatiQuotation(clientPreview,rahatiBid.reference,'Client',rahatiBid.template||'detailed'):window.print();
+  dialog.querySelector('.print').onclick=()=>{
+    if(rahatiPreview&&rahatiBid)return printRahatiQuotation(clientPreview,rahatiBid.reference,'Client',rahatiBid.template||'detailed');
+    if(inspection||snag){
+      const filename=inspectionReportNumber(c,snag).replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+      return printWithDocumentTitle(filename);
+    }
+    window.print();
+  };
   if(inspection&&!(operationsMode&&[3,9].includes(c.step)))attachInspectionEditor(dialog,c);
   if(quote){
     dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotationFields(c,tenant).reference+'-'+(tenant?'Tenant':'DP-World')+'-Quotation',c,tenant);
@@ -1396,6 +1413,7 @@ function render() {
     pricing+
     (c.step===5?'<details><summary>Documents and quotations</summary>':'')+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
+    (c.snags.length?button('snagReport','Snag report')+' ':'')+
     (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+
     (c.step===4?'':c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index,all)=>(c.step===5||c.step===9)&&bid!==(c.bids[c.awardedBid]?.supplier==='Rahati Bayti'?c.bids[c.awardedBid]:all.at(-1))?'':button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join(''))+
     (c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
@@ -1677,7 +1695,7 @@ function render() {
     log(c,'Reinspection on '+v.inspectionDate+' by '+engineer+' · '+v.remarks+' · '+c.snags.map(s=>s.ref+' '+s.result).join(', '));
     move(c,c.snags.every(s=>s.result==='Pass')?11:9);
   });
-  for(const [id,type] of [['inspectionReport','Inspection report'],['rfqDocument','RFQ document'],['clientQuote','DP World quotation'],['tenantQuote','Tenant quotation'],['completion',c.step===11?'Final WCR':'Partial / draft WCR']]){
+  for(const [id,type] of [['inspectionReport','Inspection report'],['snagReport','Snag report'],['rfqDocument','RFQ document'],['clientQuote','DP World quotation'],['tenantQuote','Tenant quotation'],['completion',c.step===11?'Final WCR':'Partial / draft WCR']]){
     if($(id))$(id).onclick=()=>report(c,type);
   }
 }
