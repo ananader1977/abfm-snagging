@@ -11,10 +11,44 @@ function supplierNoticeTarget(caseRecord) {
     !Number.isSafeInteger(centsTotal)||centsTotal<=0)return null;
   return Math.round(centsTotal*0.79)/100;
 }
-function applySupplierAction(c,user,body,now=new Date()) {
+function reviewBoqCorrection(c,user,body,catalog,now=new Date()){
+  if(!['abfm','operations'].includes(user.role))throw new StorageError(403,'Only ABFM may review a BOQ correction.');
+  if(![3,4].includes(c.step)||c.award||c.bids.length)throw new StorageError(409,'BOQ corrections must be reviewed before the first quotation is submitted.');
+  const pending=c.boqCorrection;
+  if(!pending||pending.status!=='pending')throw new StorageError(409,'No pending BOQ correction.');
+  const decision=body.decision;
+  if(!['approve','reject'].includes(decision))throw new StorageError(400,'Choose approve or reject.');
+  const original=c.snags[pending.index];
+  if(!original||original.ref!==pending.original.ref)throw new StorageError(409,'The original scope changed. Review the case again.');
+  if(decision==='approve'){
+    const line=(catalog||[]).find(x=>x.ref===pending.replacement.ref);
+    if(!line||!Number.isFinite(line.budget)||!Number.isFinite(line.rate)||line.budget!==pending.replacement.budget||line.rate!==pending.replacement.rate||line.unit!==pending.replacement.unit||line.description!==pending.replacement.description)
+      throw new StorageError(409,'The approved BOQ changed. Reject the proposal and request a new one.');
+    c.snags[pending.index]={...original,ref:line.ref,description:line.description,unit:line.unit,serial:line.serial||'',source:'BOQ',budget:line.budget,rate:line.rate,qty:pending.qty,proposedRahatiRate:pending.actualRate};
+  }
+  const entry={...pending,status:decision==='approve'?'approved':'rejected',reviewedBy:user.username||user.role,reviewedAt:now.toISOString(),reviewReason:inputText(body.reason,1000)};
+  c.boqCorrectionHistory=[...(c.boqCorrectionHistory||[]),entry];
+  delete c.boqCorrection;
+  c.history.unshift({event:'BOQ correction '+entry.status+' · '+pending.original.ref+' → '+pending.replacement.ref+' · '+entry.reviewedBy,time:now.toISOString()});
+}
+function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
   const stage=supplierStage(user,c);
   const append=event=>c.history.unshift({event,time:now.toISOString()});
+  if(body.action==='propose-boq-correction'&&stage==='quotation'){
+    if(c.bids.length||c.award)throw new StorageError(409,'BOQ corrections are available before the first quotation submission.');
+    if(c.boqCorrection?.status==='pending')throw new StorageError(409,'Wait for ABFM to review the pending correction.');
+    const index=body.index,original=c.snags[index];
+    if(!Number.isInteger(index)||index<0||!original||original.source==='Non-BOQ'||String(original.ref||'').startsWith('NBOQ-'))throw new StorageError(400,'Select an original BOQ item.');
+    const replacement=catalog.find(line=>line.ref===body.ref);
+    if(!replacement||replacement.ref===original.ref||!Number.isFinite(replacement.budget)||!Number.isFinite(replacement.rate))throw new StorageError(400,'Select a different approved BOQ item with valid pricing.');
+    const qty=body.qty,actualRate=body.actualRate,reason=inputText(body.reason,1000);
+    if(!Number.isFinite(qty)||qty<=0||qty>1e8||!Number.isFinite(actualRate)||actualRate<0||actualRate>1e8||cents(actualRate)/100!==actualRate||!reason)throw new StorageError(400,'Enter quantity, actual rate and the correction reason.');
+    c.boqCorrection={status:'pending',index,original:structuredClone(original),replacement:{ref:replacement.ref,description:replacement.description,unit:replacement.unit,budget:replacement.budget,rate:replacement.rate},qty,actualRate,reason,proposedAt:now.toISOString(),proposedBy:user.username||user.supplier};
+    append('Rahati proposed BOQ correction · '+original.ref+' → '+replacement.ref);
+    return;
+  }
   if(body.action==='quote'&&stage==='quotation'){
+    if(c.boqCorrection?.status==='pending')throw new StorageError(409,'ABFM must review the pending BOQ correction before quotation submission.');
     const reference=inputText(body.reference,120), rates=body.rates;
     if(!reference||!Array.isArray(rates)||rates.length!==c.snags.length||!rates.length||rates.some(rate=>!Number.isFinite(rate)||rate<0||rate>1e8||cents(rate)/100!==rate)){
       throw new StorageError(400,'Enter a quotation reference and a valid rate for every quotation line.');
@@ -106,4 +140,4 @@ function applySupplierAction(c,user,body,now=new Date()) {
   }
   throw new StorageError(403,'This case is no longer open for this supplier action.');
 }
-module.exports={applySupplierAction,supplierNoticeTarget};
+module.exports={applySupplierAction,supplierNoticeTarget,reviewBoqCorrection};

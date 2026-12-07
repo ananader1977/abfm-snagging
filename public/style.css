@@ -625,3 +625,6 @@ body.operations-page .admin-tools[hidden]{display:none!important}
   body.operations-page>header>div{margin-right:auto;min-width:0}
   body.operations-page>header>.install,body.operations-page>header>.logout{flex:0 0 auto;margin:0}
 }
+
+/* Correction markings are for the review screen, never quotation PDFs. */
+.boq-correction-card{border:1px solid #dfe1e7;border-radius:8px;padding:12px;margin:10px 0;overflow-wrap:anywhere}.boq-excluded{color:#a0221b;text-decoration:line-through;text-decoration-thickness:2px}

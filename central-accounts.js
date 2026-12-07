@@ -32,11 +32,15 @@ async function verifyPassword(password,stored){
 function supplierCase(c,user,catalog){
   const approved=new Map((catalog||[]).map(line=>[line.ref,line]));
   const submitting=c.award===user.supplier;
+  const canCorrect=supplierStage(user,c)==='quotation'&&!c.bids.length&&!c.award;
+  const publicCorrection=entry=>({status:entry.status,index:entry.index,original:{ref:entry.original.ref,description:entry.original.description,qty:entry.original.qty,unit:entry.original.unit},replacement:{ref:entry.replacement.ref,description:entry.replacement.description,unit:entry.replacement.unit,budget:entry.replacement.budget},qty:entry.qty,actualRate:entry.actualRate,reason:entry.reason,reviewReason:entry.reviewReason});
   return {
     id:c.id,site:c.site,tenantName:c.tenantName||'',step:c.step,stage:supplierStage(user,c),deadline:c.rfq?.deadline,instructions:c.rfq?.instructions,
     client:c.client,contact:c.contact,building:c.building,inspection:c.inspection,reinstatement:c.reinstatement,
     request:c.request,quotationReference:c.quotationReference,order:c.order,started:c.started,submitted:c.submitted,
+    canCorrectBoq:canCorrect,boqCorrection:c.boqCorrection?publicCorrection(c.boqCorrection):null,boqCorrectionHistory:(c.boqCorrectionHistory||[]).map(publicCorrection),
     items:c.snags.map(item=>({
+      proposedRahatiRate:Number.isFinite(item.proposedRahatiRate)?item.proposedRahatiRate:null,
       ref:item.ref,source:item.source||'BOQ',description:item.description,location:item.location,unit:item.unit,qty:item.qty,
       vendorBudget:item.source!=='Non-BOQ'&&!String(item.ref||'').startsWith('NBOQ-')?(Number.isFinite(approved.get(item.ref)?.budget)?approved.get(item.ref).budget:(catalog==null&&Number.isFinite(item.budget)?item.budget:null)):null,before:item.before,
       ...(submitting?{after:item.after,result:item.result}:{})

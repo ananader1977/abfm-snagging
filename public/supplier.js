@@ -50,6 +50,15 @@
     timer=setTimeout(restore,120000);
     window.print();
   }
+  function correctionPanel(record){
+    const show=x=>'<div class="boq-correction-card"><strong>'+e(x.status==='pending'?'Pending ABFM approval':x.status==='approved'?'Approved correction':'Rejected correction')+'</strong><p class="'+(x.status==='rejected'?'':'boq-excluded')+'">'+e(x.original.ref+' · '+x.original.description+' · '+x.original.qty+' '+x.original.unit)+'</p><p>'+e(x.replacement.ref+' · '+x.replacement.description+' · '+x.qty+' '+x.replacement.unit)+'</p><p>Proposed actual rate: '+money(x.actualRate)+'</p><p>'+e(x.reason)+'</p>'+(x.reviewReason?'<p>'+e(x.reviewReason)+'</p>':'')+'</div>';
+    const history=(record.boqCorrectionHistory||[]).map(show).join('');
+    if(record.boqCorrection)return '<section><h2>BOQ correction</h2>'+show(record.boqCorrection)+history+'<p>Quotation submission resumes after ABFM reviews this correction.</p></section>';
+    if(!record.canCorrectBoq)return history?'<section><h2>BOQ correction history</h2>'+history+'</section>':'';
+    const options=record.items.map((line,i)=>isNonBoq(line)?'':'<option value="'+i+'">'+e(line.ref+' · '+line.description)+'</option>').join('');
+    if(!options||!supplierState.correctionCatalog?.length)return history;
+    return '<section><h2>BOQ corrections</h2>'+history+'<details><summary>Propose replacement BOQ item</summary><form id="supplierCorrection"><label>Original BOQ<select name="index">'+options+'</select></label><label>Replacement approved BOQ reference<input name="ref" list="approvedCorrectionRefs" required autocomplete="off"></label><datalist id="approvedCorrectionRefs">'+supplierState.correctionCatalog.map(l=>'<option value="'+e(l.ref)+'">'+e(l.description)+'</option>').join('')+'</datalist><p id="correctionBudget" class="meta"></p><label>Quantity<input name="qty" type="number" min=".01" step="any" required></label><label>Actual quotation rate (AED)<input name="actualRate" type="number" min="0" step=".01" required></label><label>Reason<textarea name="reason" required maxlength="1000"></textarea></label><button type="submit">Submit BOQ correction</button></form></details></section>';
+  }
   function quotationForm(record,c){
     const savedQuote=record.quotations?.at(-1);
     const savedDetails=savedQuote?.details?.detailed||savedQuote?.details?.standard||{};
@@ -62,7 +71,7 @@
     const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ client prices are included in the overall target. The agreed 20% net rate instruction applies.</p>':'';
     const lines=record.items.map((line,i)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
+      const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.proposedRahatiRate)?line.proposedRahatiRate:Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
         (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED; enter 0 if not quoting)</span><input name="customerRate'+i+'" type="number" min="0" max="100000000" step=".01" required></label>':'');
       return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
     });
@@ -290,8 +299,8 @@
       '<p><strong>CAFM:</strong> '+e(record.inspection||'—')+(record.reinstatement?' / '+e(record.reinstatement):'')+'</p></details>';
     detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<h2>Workflow stages</h2>'+workflow+banner+
       (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
-      signedWcr+
-      (record.stage==='quotation'?quotationForm(record,c):record.stage==='reinspection'?'':caseRows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
+      signedWcr+correctionPanel(record)+
+      (record.stage==='quotation'?(record.boqCorrection?'':quotationForm(record,c)):record.stage==='reinspection'?'':caseRows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
         i+1,(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
         e(line.ref),e(line.description),e(line.unit),line.qty,photo(line.before,'Before')
       ])))+(record.stage==='reinspection'?reinspectionForm(record,c):
@@ -311,6 +320,24 @@
     if(viewWcr)viewWcr.onclick=()=>viewSubmittedWcr(c,record);
     const viewRfq=$('viewRfqDocument');
     if(viewRfq)viewRfq.onclick=()=>report(c,'RFQ document');
+    const correction=$('supplierCorrection');
+    if(correction){
+      const original=()=>record.items[Number(correction.elements.index.value)];
+      const setQty=()=>{correction.elements.qty.value=original()?.qty||'';};
+      const setReplacement=()=>{
+        const line=supplierState.correctionCatalog.find(l=>l.ref===correction.elements.ref.value);
+        $('correctionBudget').textContent=line?line.description+' · '+line.unit+' · Approved vendor budget: '+money(line.budget):'Select an approved BOQ reference.';
+        correction.elements.actualRate.value=line?line.budget:'';
+      };
+      correction.elements.index.onchange=setQty;setQty();
+      correction.elements.ref.onchange=setReplacement;
+      wireSubmit(correction,async fields=>{
+        const ref=String(fields.get('ref')||'').trim();
+        if(!supplierState.correctionCatalog.some(l=>l.ref===ref))throw Error('Select an approved BOQ reference.');
+        await supplierWrite(record,'propose-boq-correction',{index:Number(fields.get('index')),ref,qty:Number(fields.get('qty')),actualRate:readRate(fields.get('actualRate')),reason:String(fields.get('reason')||'')});
+        await loadAssigned('BOQ correction submitted for ABFM approval.');
+      });
+    }
     const quote=$('supplierQuote');
     if(quote){
       const rates=()=>record.items.map((_,i)=>readRate(quote.elements['rate'+i].value));

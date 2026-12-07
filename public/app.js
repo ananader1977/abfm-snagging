@@ -288,6 +288,7 @@ function boqSerial(line,index){
   return String(line.serial||imported?.serial||index+1);
 }
 function recordBid(c,supplier,reference,rates,customerRates=[]) {
+  if(c.boqCorrection?.status==='pending')throw Error('Review the pending BOQ correction first.');
   if(!suppliers.includes(supplier)||typeof reference!=='string'||!reference.trim()||rates.length!==c.snags.length||rates.some(rate=>rate===null))throw Error('Enter a quotation reference and an actual cost for every line.');
   if(supplier==='Rahati Bayti')for(const [index,snag] of c.snags.entries())if(isNonBoq(snag)&&(!Number.isFinite(customerRates[index])||customerRates[index]<0))throw Error('Enter Rahati’s proposed customer price for '+snag.ref+'.');
   if(supplier==='Rahati Bayti')for(const snag of c.snags)snag.budget=vendorBudget(snag,activeBoq());
@@ -1176,6 +1177,7 @@ function bidComparison(c, useSnagNumbers=false) {
   })));
 }
 function recommendAward(c,values){
+  if(c.boqCorrection?.status==='pending')throw Error('Review the pending BOQ correction first.');
   const bidIndex=Number(values.bid);
   const bid=c.bids[bidIndex];
   if(!bid)throw Error('Select a quotation to send for CS approval.');
@@ -1193,6 +1195,12 @@ function recommendAward(c,values){
   const reason=String(values.reason||'').trim();
   if(reason)log(c,'Award recommendation · '+reason);
   move(c,5);
+}
+function boqCorrectionReview(c){
+  const history=(c.boqCorrectionHistory||[]).map(x=>'<div class="boq-correction-card"><strong>'+e(x.status==='approved'?'Approved correction':'Rejected correction')+'</strong><p class="'+(x.status==='approved'?'boq-excluded':'')+'">'+e(x.original.ref+' · '+x.original.description+' · '+x.original.qty+' '+x.original.unit)+'</p><p>'+e(x.replacement.ref+' · '+x.replacement.description+' · '+x.qty+' '+x.replacement.unit)+'</p><p>'+e(x.reason)+'</p></div>').join('');
+  const p=c.boqCorrection;
+  const pending=p?.status==='pending'?'<div class="boq-correction-card"><strong>Pending Rahati BOQ correction</strong><p class="boq-excluded">'+e(p.original.ref+' · '+p.original.description+' · '+p.original.qty+' '+p.original.unit)+'</p><p><strong>Proposed:</strong> '+e(p.replacement.ref+' · '+p.replacement.description+' · '+p.qty+' '+p.replacement.unit)+'</p><p>Approved vendor budget: '+money(p.replacement.budget)+' · Actual proposed rate: '+money(p.actualRate)+' · ABFM selling rate: '+money(p.replacement.rate)+'</p><p>'+e(p.reason)+'</p>'+([3,4].includes(c.step)&&!c.bids.length&&!c.award?'<form id="boqCorrectionReview"><label>Decision<select name="decision"><option value="approve">Approve replacement</option><option value="reject">Reject replacement</option></select></label>'+optionalField('reason','Review remarks (optional)')+'<button type="submit">Record BOQ correction decision</button></form>':'')+'</div>':'';
+  return pending||history?'<section><h2>BOQ corrections</h2>'+pending+history+'</section>':'';
 }
 function receivedQuoteDetails(c,bid){
   const price=value=>Number.isFinite(value)?money(value):'—';
@@ -1407,7 +1415,7 @@ function render() {
     (cafmTasks.length?'<p class="meta">CAFM '+cafmTasks.map(e).join(' / ')+'</p>':'')+
     '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+
-    (earlyInspection?'<h2>Inspection</h2>':'')+panel+
+    (earlyInspection?'<h2>Inspection</h2>':'') +panel+boqCorrectionReview(c)+
     (earlyInspection?'<h3>Snag items</h3>':'')+
     (c.snags.length&&c.step!==3&&c.step!==4&&c.step!==9?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
     pricing+
@@ -1422,6 +1430,19 @@ function render() {
     
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+ '</div>'+(c.step===5?'</details>':'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
+  const correctionReviewForm=$('boqCorrectionReview');
+  if(correctionReviewForm)correctionReviewForm.onsubmit=async event=>{
+    event.preventDefault();
+    const values=Object.fromEntries(new FormData(correctionReviewForm));
+    const control=correctionReviewForm.querySelector('button');
+    if(writePending)return;
+    writePending=true;control.disabled=true;
+    try{
+      const result=await stateRequest('/api/boq-correction-review','PUT',{caseId:c.id,revision,decision:values.decision,reason:values.reason});
+      acceptState(result);$('syncStatus').textContent='BOQ correction decision saved.';
+    }catch(error){$('error').textContent=error.message;}
+    finally{writePending=false;control.disabled=false;}
+  };
   bind('caseInformation',values=>{
     const updates=Object.fromEntries(['client','site','tenantName','building','contact','request','inspection','reinstatement'].map(key=>[key,String(values[key]||'').trim()]));
     if(!updates.client||!updates.site)throw Error('Client name and property / unit are required.');
