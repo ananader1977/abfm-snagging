@@ -628,3 +628,5 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 
 /* Correction markings are for the review screen, never quotation PDFs. */
 .boq-correction-card{border:1px solid #dfe1e7;border-radius:8px;padding:12px;margin:10px 0;overflow-wrap:anywhere}.boq-excluded{color:#a0221b;text-decoration:line-through;text-decoration-thickness:2px}
+
+.boq-replace-action{display:block;width:100%;margin:8px 0 0!important;color:#a0221b!important;border:1px solid #d6a4a0!important;background:#fff!important}.boq-replace-action:hover{background:#fff0ee!important}#supplierCorrectionPanel summary{cursor:pointer;font-weight:600}#supplierCorrection{scroll-margin-top:12px}

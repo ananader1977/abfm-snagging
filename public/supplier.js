@@ -57,7 +57,7 @@
     if(!record.canCorrectBoq)return history?'<section><h2>BOQ correction history</h2>'+history+'</section>':'';
     const options=record.items.map((line,i)=>isNonBoq(line)?'':'<option value="'+i+'">'+e(line.ref+' · '+line.description)+'</option>').join('');
     if(!options||!supplierState.correctionCatalog?.length)return history;
-    return '<section><h2>BOQ corrections</h2>'+history+'<details><summary>Propose replacement BOQ item</summary><form id="supplierCorrection"><label>Original BOQ<select name="index">'+options+'</select></label><label>Replacement approved BOQ reference<input name="ref" list="approvedCorrectionRefs" required autocomplete="off"></label><datalist id="approvedCorrectionRefs">'+supplierState.correctionCatalog.map(l=>'<option value="'+e(l.ref)+'">'+e(l.description)+'</option>').join('')+'</datalist><p id="correctionBudget" class="meta"></p><label>Quantity<input name="qty" type="number" min=".01" step="any" required></label><label>Actual quotation rate (AED)<input name="actualRate" type="number" min="0" step=".01" required></label><label>Reason<textarea name="reason" required maxlength="1000"></textarea></label><button type="submit">Submit BOQ correction</button></form></details></section>';
+    return '<section><h2>BOQ corrections</h2><p class="meta">Use Reject / replace BOQ beside an incorrect snag to propose an approved replacement. ABFM approval is required before quotation submission.</p>'+history+'<details id="supplierCorrectionPanel"><summary>Propose replacement BOQ item</summary><form id="supplierCorrection"><label>Original BOQ<select name="index">'+options+'</select></label><label>Replacement approved BOQ reference<input name="ref" list="approvedCorrectionRefs" required autocomplete="off"></label><datalist id="approvedCorrectionRefs">'+supplierState.correctionCatalog.map(l=>'<option value="'+e(l.ref)+'">'+e(l.description)+'</option>').join('')+'</datalist><p id="correctionBudget" class="meta"></p><label>Quantity<input name="qty" type="number" min=".01" step="any" required></label><label>Actual quotation rate (AED)<input name="actualRate" type="number" min="0" step=".01" required></label><label>Reason<textarea name="reason" required maxlength="1000"></textarea></label><button type="submit">Reject original &amp; submit replacement for approval</button></form></details></section>';
   }
   function quotationForm(record,c){
     const savedQuote=record.quotations?.at(-1);
@@ -73,7 +73,7 @@
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
       const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.proposedRahatiRate)?line.proposedRahatiRate:Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
         (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED; enter 0 if not quoting)</span><input name="customerRate'+i+'" type="number" min="0" max="100000000" step=".01" required></label>':'');
-      return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
+      return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description),e(line.unit),String(line.qty),photo(line.before,'Before'),rate+(record.canCorrectBoq&&!record.boqCorrection&&!nonBoq?'<button type="button" class="secondary boq-replace-action" data-replace-index="'+i+'">Reject / replace BOQ</button>':'')];
     });
     const lineTable=caseRows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines,true);
     return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+quoteTerms+
@@ -330,6 +330,12 @@
         correction.elements.actualRate.value=line?line.budget:'';
       };
       correction.elements.index.onchange=setQty;setQty();
+      detail.querySelectorAll('[data-replace-index]').forEach(button=>button.onclick=()=>{
+        correction.elements.index.value=button.dataset.replaceIndex;setQty();
+        correction.elements.ref.value='';correction.elements.actualRate.value='';correction.elements.reason.value='';$('correctionBudget').textContent='';
+        $('supplierCorrectionPanel').open=true;
+        correction.scrollIntoView({behavior:'smooth',block:'start'});correction.elements.ref.focus({preventScroll:true});
+      });
       correction.elements.ref.onchange=setReplacement;
       wireSubmit(correction,async fields=>{
         const ref=String(fields.get('ref')||'').trim();
