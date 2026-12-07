@@ -11,7 +11,9 @@ test('only assigned supplier can submit once and receives no selling rates',()=>
   const c=example();
   assert.equal(supplierNoticeTarget(c),191.18);
   const [view]=assignedRecords({cases:[c]},rahati);
-  assert.equal(view.items[0].vendorBudget,95.59);
+  assert.equal(view.items[0].vendorBudget,75);
+  assert.equal(assignedRecords({cases:[c],catalog:[{ref:'ABFM-1',budget:84}]},rahati)[0].items[0].vendorBudget,84);
+  assert.equal(assignedRecords({cases:[c],catalog:[]},rahati)[0].items[0].vendorBudget,null);
   assert.equal(view.items[0].rate,undefined);
   assert.equal(view.items[0].profit,undefined);
   assert.throws(()=>applySupplierAction(c,client,{action:'quote',rates:[70],reference:'RB-1'}),e=>e.status===403);

@@ -173,6 +173,21 @@ CREATE TABLE IF NOT EXISTS snagging_audit (
   occurred_at timestamptz NOT NULL DEFAULT now()
 );
 `;
+function synchronizeVendorBudgets(state){
+  const catalog=new Map((state.catalog||[]).map(line=>[line.ref,line]));
+  const affected=new Set(),unmatched=new Set();
+  let itemCount=0,unmatchedCount=0;
+  for(const c of state.cases||[]){
+    for(const snag of c.snags||[]){
+      if(snag.source==='Non-BOQ'||String(snag.ref||'').startsWith('NBOQ-'))continue;
+      const budget=catalog.get(snag.ref)?.budget;
+      if(!Number.isFinite(budget)||budget<0){unmatched.add(snag.ref);unmatchedCount++;continue;}
+      if(snag.budget!==budget){snag.budget=budget;itemCount++;affected.add(c.id);}
+    }
+  }
+  return {itemCount,caseIds:[...affected],unmatchedCount,unmatchedRefs:[...unmatched]};
+}
+
 class CentralStorage {
   constructor(pool){this.pool=pool;}
   async initialize(){await withTransaction(this.pool,async db=>{
@@ -201,6 +216,19 @@ class CentralStorage {
       else await db.query('DELETE FROM snagging_attachment');
       await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,actor,'delete-cases',JSON.stringify({deletedCaseIds:caseIds})]);
       return {revision,state:await hydrate(db,updated),deletedCaseIds:caseIds};
+    });
+  }
+  async synchronizeVendorBudgets(){
+    return withTransaction(this.pool,async db=>{
+      const {rows:[row]}=await db.query('SELECT revision, document FROM snagging_state WHERE singleton FOR UPDATE');
+      const updated=structuredClone(row.document||empty);
+      const result=synchronizeVendorBudgets(updated);
+      const revision=Number(row.revision)+(result.itemCount?1:0);
+      if(result.itemCount){
+        await db.query('UPDATE snagging_state SET revision=$1, document=$2::jsonb WHERE singleton',[revision,JSON.stringify(updated)]);
+        await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,'system:approved-vendor-budget','sync-approved-vendor-budget',JSON.stringify(result)]);
+      }
+      return {...result,revision};
     });
   }
   async migrateBoqReferences(referenceMap,actor='system:boq-reference-migration'){
@@ -250,6 +278,7 @@ class CentralStorage {
         }
         candidate={cases:packed.cases,catalog:packed.catalog};
       }
+      synchronizeVendorBudgets(candidate);
       const updated=reconcileReferences(candidate,current);
       const ids=attachmentIds(updated);
       for(const [digest,file] of attachments){
@@ -267,4 +296,4 @@ class CentralStorage {
   }
 }
 
-module.exports={CentralStorage,StorageError,validateState,reconcileReferences,storeAttachments,restoreAttachments};
+module.exports={CentralStorage,StorageError,validateState,reconcileReferences,storeAttachments,restoreAttachments,synchronizeVendorBudgets};

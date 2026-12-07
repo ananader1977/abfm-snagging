@@ -277,7 +277,7 @@ function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
   return {text:targetText+' Combined actual costs: '+money(actual/100)+'. '+(over?'Costs exceed the target. Review actual costs and Non-BOQ customer prices.':'Combined costs are within the target.'),over};
 }
 function vendorBudget(snag,catalog) {
-  if(Number.isFinite(snag.budget))return snag.budget;
+  if(isNonBoq(snag))return null;
   const budget=catalog.find(line=>line.ref===snag.ref)?.budget;
   return Number.isFinite(budget)?budget:null;
 }

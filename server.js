@@ -702,6 +702,8 @@ const port = Number(process.env.PORT ?? 3000);
   const referenceMap=Object.fromEntries(Array.from({length:73},(_,i)=>['New BOQ - '+(i+1),'Signed BOQ - '+(i+364)]));
   const migration=await storage.migrateBoqReferences(referenceMap);
   if(migration.itemCount||migration.catalogCount)console.log('BOQ reference migration applied',JSON.stringify(migration));
+  const budgetSync=await storage.synchronizeVendorBudgets();
+  console.log('Approved vendor budget synchronization',JSON.stringify(budgetSync));
 })().then(()=>{
   server.listen(port,host,()=>console.log('ABFM Snagging server listening on port '+server.address().port));
 }).catch(error=>{

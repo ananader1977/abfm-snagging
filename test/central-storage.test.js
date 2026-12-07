@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {validateState,reconcileReferences,storeAttachments,restoreAttachments}=require('../central-storage');
+const {validateState,reconcileReferences,storeAttachments,restoreAttachments,synchronizeVendorBudgets}=require('../central-storage');
 
 const makeCase=(id,extra={})=>({id,step:0,snags:[],bids:[],history:[],...extra});
 test('creates distinct server references and keeps existing assigned references',()=>{
@@ -33,4 +33,14 @@ test('does not accept duplicate BOQ references or malformed records',()=>{
   const item={ref:'New BOQ - 1',description:'Repair lock',rate:70,budget:45,unit:'No.'};
   assert.doesNotThrow(()=>validateState({cases:[makeCase('SG-1')],catalog:[item]}));
   assert.throws(()=>validateState({cases:[],catalog:[item,item]}),/repeated BOQ/);
+});
+
+test('approved vendor budget synchronization is exact, idempotent and preserves quotations',()=>{
+  const state={catalog:[{ref:'A',budget:100},{ref:'Z',budget:0}],cases:[makeCase('SG-1',{step:11,snags:[{ref:'A',budget:90,rate:140,qty:2},{ref:'Z',budget:10},{ref:'MISSING',budget:50},{ref:'NBOQ-001',source:'Non-BOQ',budget:null}],bids:[{rates:[90],total:180}],history:[{event:'closed'}]})]};
+  const result=synchronizeVendorBudgets(state);
+  assert.equal(result.itemCount,2);assert.equal(result.unmatchedCount,1);
+  assert.deepEqual(state.cases[0].snags.map(s=>s.budget),[100,0,50,null]);
+  assert.equal(state.cases[0].snags[0].rate,140);assert.equal(state.cases[0].snags[0].qty,2);
+  assert.deepEqual(state.cases[0].bids,[{rates:[90],total:180}]);assert.equal(state.cases[0].step,11);
+  assert.deepEqual(state.cases[0].history,[{event:'closed'}]);assert.equal(synchronizeVendorBudgets(state).itemCount,0);
 });

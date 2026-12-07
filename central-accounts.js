@@ -29,7 +29,8 @@ async function verifyPassword(password,stored){
   const candidate=Buffer.from((await passwordDigest(password,salt)).split(':')[1],'hex');
   return timingSafeEqual(Buffer.from(digest,'hex'),candidate);
 }
-function supplierCase(c,user){
+function supplierCase(c,user,catalog){
+  const approved=new Map((catalog||[]).map(line=>[line.ref,line]));
   const submitting=c.award===user.supplier;
   return {
     id:c.id,site:c.site,tenantName:c.tenantName||'',step:c.step,stage:supplierStage(user,c),deadline:c.rfq?.deadline,instructions:c.rfq?.instructions,
@@ -37,7 +38,7 @@ function supplierCase(c,user){
     request:c.request,quotationReference:c.quotationReference,order:c.order,started:c.started,submitted:c.submitted,
     items:c.snags.map(item=>({
       ref:item.ref,source:item.source||'BOQ',description:item.description,location:item.location,unit:item.unit,qty:item.qty,
-      vendorBudget:item.source!=='Non-BOQ'&&!String(item.ref||'').startsWith('NBOQ-')&&Number.isFinite(item.rate)?Math.round(item.rate*0.79*100)/100:null,before:item.before,
+      vendorBudget:item.source!=='Non-BOQ'&&!String(item.ref||'').startsWith('NBOQ-')?(Number.isFinite(approved.get(item.ref)?.budget)?approved.get(item.ref).budget:(catalog==null&&Number.isFinite(item.budget)?item.budget:null)):null,before:item.before,
       ...(submitting?{after:item.after,result:item.result}:{})
     })),
     quotations:c.bids.filter(bid=>bid.supplier===user.supplier).map(bid=>({
@@ -58,7 +59,7 @@ function clientCase(c){
   };
 }
 function assignedRecords(state,user){
-  if(user.role==='rahati')return state.cases.filter(c=>activeSupplierCase(user,c)).map(c=>supplierCase(c,user));
+  if(user.role==='rahati')return state.cases.filter(c=>activeSupplierCase(user,c)).map(c=>supplierCase(c,user,state.catalog));
   if(user.role==='client')return state.cases.filter(c=>allowedClientCase(user,c)).map(clientCase);
   return [];
 }
