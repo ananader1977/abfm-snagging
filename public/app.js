@@ -26,11 +26,28 @@ async function stateRequest(path,method='GET',body){
   if(path==='/api/state')path=caseStatePath;
   const response=await fetch(path,{method,cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
   const result=await response.json().catch(()=>null);
-  if(!response.ok)throw Error(result?.error||'The server did not confirm the save. Try again.');
+  if(!response.ok)throw Object.assign(Error(result?.error||'The server did not confirm the save. Try again.'),{status:response.status});
   if(!result?.state||!Number.isSafeInteger(result.revision))throw Error('The server returned an incomplete response.');
   return result;
 }
+let savedSnapshot=null;
+// Replay case edits only when their original server versions are still current.
+function mergeCaseSave(base,data,latest){
+  const local=new Map(data.cases.map(c=>[c.id,c]));
+  const remote=new Map(latest.cases.map(c=>[c.id,c]));
+  const catalogJSON=JSON.stringify(data.catalog);
+  if(catalogJSON!==base.catalog||JSON.stringify(latest.catalog)!==base.catalog)return null;
+  for(const id of base.cases.keys())if(!local.has(id))return null;
+  for(const record of data.cases){
+    const original=base.cases.get(record.id);
+    if(JSON.stringify(record)===original)continue;
+    if(JSON.stringify(remote.get(record.id))!==original)return null;
+    remote.set(record.id,record);
+  }
+  return {...latest,cases:[...remote.values()]};
+}
 function acceptState(result,redraw=true){
+  savedSnapshot={cases:new Map(result.state.cases.map(c=>[c.id,JSON.stringify(c)])),catalog:JSON.stringify(result.state.catalog)};
   const existing=new Map(cases.map(item=>[item.id,item]));
   cases=result.state.cases.map(item=>{
     const local=existing.get(item.id);
@@ -48,7 +65,17 @@ async function save(path='/api/state',data={cases,catalog},redraw=true){
   if(writePending)throw Error('Another save is in progress. Try again.');
   writePending=true;
   try{
-    const result=await stateRequest(path,'PUT',{revision,state:data});
+    let result;
+    try{
+      result=await stateRequest(path,'PUT',{revision,state:data});
+    }catch(error){
+      if(error.status!==409||path!=='/api/state'||!savedSnapshot)throw error;
+      const latest=await stateRequest(path);
+      if(latest.revision===revision)throw error;
+      const merged=mergeCaseSave(savedSnapshot,data,latest.state);
+      if(!merged)throw Error('The same case or its BOQ changed. Keep a copy of your edits, then select Refresh live records and review the latest version before submitting.');
+      result=await stateRequest(path,'PUT',{revision:latest.revision,state:merged});
+    }
     acceptState(result,redraw);
     const failed=(result.notifications||[]).filter(item=>item.status!=='sent');
     $('syncStatus').textContent=failed.length
