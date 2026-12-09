@@ -477,7 +477,7 @@ function buildQuotationWorkbook(data) {
   const parts={
     '_rels/.rels':relationships([[1,'officeDocument','xl/workbook.xml']]),
     'xl/_rels/workbook.xml.rels':relationships([[1,'worksheet','worksheets/sheet1.xml'],[2,'styles','styles.xml']]),
-    'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Quotation" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xml(data.sheetName||'Quotation')+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
     'xl/styles.xml':data.template==='dpw'
       ?'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="9"/><name val="Tahoma"/></font><font><b/><sz val="9"/><name val="Tahoma"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="4" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :data.template==='rahati'?'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Tahoma"/></font><font><b/><color rgb="FF08294B"/><sz val="10"/><name val="Tahoma"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC9E3ED"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDFEEF2"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF91AEBB"/></left><right style="thin"><color rgb="FF91AEBB"/></right><top style="thin"><color rgb="FF91AEBB"/></top><bottom style="thin"><color rgb="FF91AEBB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
@@ -865,6 +865,34 @@ function inspectionReportNumber(c,snag,details=inspectionFields(c)) {
   const building=String(details.building||c.building||c.site||'').trim();
   return [snag?'SN':'IN',tenant,building].filter(Boolean).join('-');
 }
+function inspectionReportFilename(number) {
+  return number.replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
+}
+function inspectionWorkbookData(c,snag) {
+  const details=inspectionFields(c);
+  const sheetName=snag?'Snag Report':'Inspection Report';
+  const lines=[
+    [sheetName],
+    ['Report No.',inspectionReportNumber(c,snag,details)],
+    ['Case Reference',caseLabel(c)],
+    ['Tenant Name',details.tenant||''],
+    ['Building Name',details.building||''],
+    ['Location',details.location||''],
+    ['Survey Date',details.date||''],
+    ['Task ID',details.task||c.inspection||c.id],
+    ['Inspector',details.engineer||''],
+    [],
+    ['No.','Before Photo','BOQ Reference','Scope','Location','Observation / Recommended Work','Qty','Unit'],
+  ];
+  const classNames=new Set([lines.length]),pictures=[];
+  inspectionItems(c).forEach((item,index)=>{
+    if(/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(item.before||'')){
+      pictures.push({row:lines.length,column:1,source:item.before,description:'Before photo '+(index+1)});
+    }
+    lines.push([index+1,'',item.ref||'',item.description||'',details['location'+index]||'',details['notes'+index]||item.notes||'',item.qty??'',item.unit||'']);
+  });
+  return {sheetName,lines,pictures,classNames,width:[20,59,25,55,27,60,11,12]};
+}
 function inspectionReport(c,rfq=false,snag=false) {
   const details=inspectionFields(c);
   const reportNumber=inspectionReportNumber(c,snag,details);
@@ -1115,6 +1143,7 @@ function workCompletionReport(c){
 function report(c,type,selectedRahatiBid) {
   const inspection = type === 'Inspection report';
   const snag = type === 'Snag report';
+  const inspectionExport=inspection||snag;
   const rfqDocument = type === 'RFQ document';
   const tenant=type==='Tenant quotation';
   const quote=tenant||type==='DP World quotation';
@@ -1143,18 +1172,18 @@ function report(c,type,selectedRahatiBid) {
     rows(heads,lines))+
     (inspection&&!(operationsMode&&[3,9].includes(c.step))?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
     (quote&&c.step<7&&!(operationsMode&&[3,9].includes(c.step))?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
-    '<button class="print">Print / Save PDF</button> '+(quote?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
+    '<button class="print">Print / Save PDF</button> '+(quote||inspectionExport?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
     '<button class="dismiss secondary">Close</button>';
   document.body.append(dialog);
   dialog.querySelector('.print').onclick=()=>{
     if(rahatiPreview&&rahatiBid)return printRahatiQuotation(clientPreview,rahatiBid.reference,'Client',rahatiBid.template||'detailed');
-    if(inspection||snag){
-      const filename=inspectionReportNumber(c,snag).replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
-      return printWithDocumentTitle(filename);
-    }
+    if(inspectionExport)return printWithDocumentTitle(inspectionReportFilename(inspectionReportNumber(c,snag)));
     window.print();
   };
   if(inspection&&!(operationsMode&&[3,9].includes(c.step)))attachInspectionEditor(dialog,c);
+  if(inspectionExport){
+    dialog.querySelector('.excel').onclick=()=>downloadExcelFile(inspectionWorkbookData(c,snag),inspectionReportFilename(inspectionReportNumber(c,snag)));
+  }
   if(quote){
     dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotationFields(c,tenant).reference+'-'+(tenant?'Tenant':'DP-World')+'-Quotation',c,tenant);
     if(c.step<7&&!(operationsMode&&[3,9].includes(c.step)))attachQuotationEditor(dialog,c,tenant);
