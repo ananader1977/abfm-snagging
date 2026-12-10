@@ -56,6 +56,13 @@ function acceptState(result,redraw=true){
     return Object.assign(local,item);
   });
   catalog=result.state.catalog;
+  if(revision===null&&operationsMode&&typeof window!=='undefined'&&window.location?.hash){
+    const linked=new URLSearchParams(window.location.hash.slice(1)).get('case');
+    if(linked&&cases.some(item=>item.id===linked)){
+      selected=linked;
+      if($('caseSearch'))$('caseSearch').value=linked;
+    }
+  }
   revision=result.revision;
   selected=cases.some(c=>c.id===selected)?selected:cases[0]?.id;
   if(redraw){formEdited=false;render();}
@@ -1850,6 +1857,7 @@ async function loadNotificationSettings(){
     if(response.status===403||response.status===404){box.hidden=true;return;}
     const result=await response.json();
     if(!response.ok)throw Error(result.error||'Unable to load email recipients.');
+    if($('operationsNotifyEmail'))$('operationsNotifyEmail').value=result.settings.operationsEmail||'';
     $('rahatiNotifyEmail').value=result.settings.rahatiEmail||'';
     $('engineerNotifyEmails').value=(result.settings.engineerEmails||[]).join('\n');
     status.textContent=result.smtpConfigured?'Recipients saved on the server. Email delivery is configured.':'Recipients saved. Add SMTP_PASS in Render to enable email delivery.';
@@ -1864,7 +1872,7 @@ if(notificationSettingsForm){
     const status=$('notificationSettingsStatus');
     try{
       const response=await fetch('/api/notification-settings',{method:'PUT',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({rahatiEmail:$('rahatiNotifyEmail').value.trim(),engineerEmails:$('engineerNotifyEmails').value.split(/[\n,;]+/).map(value=>value.trim()).filter(Boolean)})});
+        body:JSON.stringify({operationsEmail:$('operationsNotifyEmail')?.value.trim(),rahatiEmail:$('rahatiNotifyEmail').value.trim(),engineerEmails:$('engineerNotifyEmails').value.split(/[\n,;]+/).map(value=>value.trim()).filter(Boolean)})});
       const result=await response.json();
       if(!response.ok)throw Error(result.error||'Unable to save email recipients.');
       $('engineerNotifyEmails').value=(result.settings.engineerEmails||[]).join('\n');
