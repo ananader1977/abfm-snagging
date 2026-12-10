@@ -28,7 +28,7 @@
     <details><summary>Rahati account</summary><form id="vendorAccountForm"><label>Set or reset Rahati password<input name="newPassword" type="password" minlength="16" maxlength="256" autocomplete="new-password" required></label><button type="submit">Save account</button><p id="vendorAccountStatus" role="status"></p></form></details>
     <details><summary>Operations account</summary><p class="meta">Username: <strong>operations</strong>. Set a unique password with at least 16 characters.</p><form id="operationsAccountForm"><label>Set or reset operations password<input name="newPassword" type="password" minlength="16" maxlength="256" autocomplete="new-password" required></label><button type="submit">Save account</button><p id="operationsAccountStatus" role="status"></p></form></details>
     <details id="notificationSettings"><summary>Workflow email recipients</summary><form id="notificationSettingsForm">
-      <label>Operations email for BOQ approvals<input type="email" id="operationsNotifyEmail" name="operationsEmail"></label>
+      <label>Operations emails for BOQ approvals (comma separated)<input type="email" multiple id="operationsNotifyEmail" name="operationsEmail"></label>
       <label>Rahati Bayti email<input type="email" name="rahatiEmail" id="rahatiNotifyEmail" required></label>
       <label>ABFM engineer emails (comma or line separated)<textarea name="engineerEmails" id="engineerNotifyEmails" rows="5" required></textarea></label>
       <button type="submit">Save email recipients</button><p id="notificationSettingsStatus" class="meta" role="status"></p>
