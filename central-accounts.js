@@ -45,6 +45,7 @@ function supplierCase(c,user,catalog){
       vendorBudget:item.source!=='Non-BOQ'&&!String(item.ref||'').startsWith('NBOQ-')?(Number.isFinite(approved.get(item.ref)?.budget)?approved.get(item.ref).budget:(catalog==null&&Number.isFinite(item.budget)?item.budget:null)):null,before:item.before,
       ...(submitting?{after:item.after,result:item.result}:{})
     })),
+    ...(supplierStage(user,c)==='quotation'&&c.rahatiQuoteDraft?{quoteDraft:c.rahatiQuoteDraft}:{}),
     quotations:c.bids.filter(bid=>bid.supplier===user.supplier).map(bid=>({
       reference:bid.reference,rates:bid.rates,customerRates:bid.customerRates||[],total:bid.total,customerTotal:bid.customerTotal,manualAttachment:bid.manualAttachment||null,template:bid.template||'detailed',details:bid.details||{}
     })),
