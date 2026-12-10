@@ -36,6 +36,7 @@ async function ensureNotificationSettings(){
       updated_by text NOT NULL,
       updated_at timestamptz NOT NULL DEFAULT now()
     )`);
+    await pool.query(`ALTER TABLE snagging_notification_settings ADD COLUMN IF NOT EXISTS operations_email text`);
     await pool.query(`INSERT INTO snagging_notification_settings(id,rahati_email,engineer_emails,updated_by)
       VALUES(1,$1,$2,'system') ON CONFLICT(id) DO NOTHING`,[defaultRahatiEmail,defaultEngineerEmails]);
   })();
@@ -44,8 +45,8 @@ async function ensureNotificationSettings(){
 }
 async function getNotificationSettings(){
   await ensureNotificationSettings();
-  const {rows:[settings]}=await pool.query('SELECT rahati_email,engineer_emails,updated_by,updated_at FROM snagging_notification_settings WHERE id=1');
-  return {rahatiEmail:settings.rahati_email,engineerEmails:settings.engineer_emails||[],updatedBy:settings.updated_by,updatedAt:settings.updated_at};
+  const {rows:[settings]}=await pool.query('SELECT rahati_email,engineer_emails,operations_email,updated_by,updated_at FROM snagging_notification_settings WHERE id=1');
+  return {operationsEmail:settings.operations_email??process.env.OPERATIONS_EMAIL??'',rahatiEmail:settings.rahati_email,engineerEmails:settings.engineer_emails||[],updatedBy:settings.updated_by,updatedAt:settings.updated_at};
 }
 async function sendSmtpMail(to,subject,body){
   if(!smtpPass)throw new Error('SMTP_PASS is not configured');
@@ -107,6 +108,19 @@ async function workflowEmails(previousState,nextState){
   const queued=[];
   for(const record of nextState?.cases||[]){
     const old=previous.get(record.id);
+    const proposal=record.boqCorrection;
+    if(proposal?.status==='pending'&&!isDeepStrictEqual(old?.boqCorrection,proposal)){
+      const id=cleanHeader(record.id);
+      const base=(process.env.APP_BASE_URL||'https://abfm-snagging.onrender.com').replace(/\/$/,'');
+      const body=['Rahati Bayti has requested a BOQ change. Please review it in Operations and approve or reject it.',
+        'Snagging reference: '+id,record.site&&'Site: '+record.site,
+        proposal.original?.ref&&'Original BOQ item: '+proposal.original.ref,
+        proposal.replacement&&'Proposed BOQ item: '+proposal.replacement.ref+' — '+proposal.replacement.description,
+        proposal.qty!=null&&'Proposed quantity: '+proposal.qty+' '+(proposal.replacement?.unit||''),
+        proposal.reason&&'Reason: '+proposal.reason,
+        'Review in Operations: '+base+'/operations#case='+encodeURIComponent(record.id)].filter(Boolean).join('\n');
+      queued.push({event:'boq-approval-requested',to:settings.operationsEmail,subject:'BOQ change awaiting Operations approval · '+id,body,reference:id});
+    }
     let event=null,recipients=[];
     if(!old&&record.step===0){
       event='snagging-created';recipients=settings.engineerEmails;
@@ -368,6 +382,8 @@ async function stateApi(req,res,pathname,session){
   if(mode==='notification-settings'){
     if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can edit notification settings.'});
     const rahatiEmail=typeof payload.rahatiEmail==='string'?payload.rahatiEmail.trim():'';
+    const operationsEmail=typeof payload.operationsEmail==='string'?payload.operationsEmail.trim():null;
+    if(operationsEmail&&!validEmail(operationsEmail))return respondJson(res,400,{error:'Enter a valid Operations email address.'});
     const rawEmails=Array.isArray(payload.engineerEmails)?payload.engineerEmails:
       typeof payload.engineerEmails==='string'?payload.engineerEmails.split(/[\n,;]+/):[];
     const engineerEmails=[...new Set(rawEmails.map(value=>String(value||'').trim()).filter(Boolean))];
@@ -375,8 +391,8 @@ async function stateApi(req,res,pathname,session){
     if(!engineerEmails.length||engineerEmails.length>20||engineerEmails.some(value=>!validEmail(value)))
       return respondJson(res,400,{error:'Enter between 1 and 20 valid engineer email addresses, separated by commas or new lines.'});
     await ensureNotificationSettings();
-    await pool.query(`UPDATE snagging_notification_settings SET rahati_email=$1,engineer_emails=$2,updated_by=$3,updated_at=now() WHERE id=1`,
-      [rahatiEmail,engineerEmails,identity.username]);
+    await pool.query(`UPDATE snagging_notification_settings SET rahati_email=$1,engineer_emails=$2,updated_by=$3,operations_email=COALESCE($4,operations_email),updated_at=now() WHERE id=1`,
+      [rahatiEmail,engineerEmails,identity.username,operationsEmail]);
     return respondJson(res,200,{settings:await getNotificationSettings()});
   }
   if(mode==='account'||mode==='operations-account'){
