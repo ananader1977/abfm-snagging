@@ -5,11 +5,11 @@ const {assignedRecords,passwordDigest,verifyPassword,supplierStage}=require('../
 const record={id:'SG-1',client:'DP World',site:'J18',step:7,award:'Rahati Bayti',secret:'ABFM confidential',
   snags:[{ref:'A',qty:2,rate:200,budget:90,profitMargin:0.5}],bids:[{supplier:'Rahati Bayti',reference:'RB-1',rates:[90],total:180},{supplier:'Guardian',total:160}],
   quotationDetails:{client:{reference:'DPW-1'}}};
-test('Rahati sees only its quotation and no ABFM selling information',()=>{
+test('Rahati sees only its quotation and the BOQ price used on its client quotation',()=>{
   const [item]=assignedRecords({cases:[{...record,step:9}]},{role:'rahati',supplier:'Rahati Bayti'});
   assert.equal(item.quotations[0].total,180);
-  assert.equal(Object.hasOwn(item.items[0],'rate'),false);
-  assert.doesNotMatch(JSON.stringify(item),/200|Guardian|margin|confidential/i);
+  assert.equal(item.items[0].rate,200);
+  assert.doesNotMatch(JSON.stringify(item),/Guardian|margin|confidential/i);
   assert.deepEqual(assignedRecords({cases:[{...record,step:9,award:'Guardian'}]},{role:'rahati',supplier:'Rahati Bayti'}),[]);
   assert.equal(supplierStage({role:'rahati',supplier:'Rahati Bayti'},record),'award-status');
 });

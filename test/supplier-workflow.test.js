@@ -7,18 +7,20 @@ const rahati={role:'rahati',supplier:'Rahati Bayti'};
 const client={role:'client'};
 const example=()=>({id:'SG-1',step:3,rfq:{instructions:'Visit site'},bids:[],history:[],
   snags:[{ref:'ABFM-1',qty:2,budget:75,rate:121,profit:76}]});
-test('only assigned supplier can submit once and receives no selling rates',()=>{
+test('only assigned supplier can submit once at the ABFM BOQ client price even below the uplift target',()=>{
   const c=example();
-  assert.equal(supplierNoticeTarget(c),191.18);
+  assert.equal(supplierNoticeTarget(c),208.62);
   const [view]=assignedRecords({cases:[c]},rahati);
   assert.equal(view.items[0].vendorBudget,75);
   assert.equal(assignedRecords({cases:[c],catalog:[{ref:'ABFM-1',budget:84}]},rahati)[0].items[0].vendorBudget,84);
   assert.equal(assignedRecords({cases:[c],catalog:[]},rahati)[0].items[0].vendorBudget,null);
-  assert.equal(view.items[0].rate,undefined);
+  assert.equal(view.items[0].rate,121);
   assert.equal(view.items[0].profit,undefined);
   assert.throws(()=>applySupplierAction(c,client,{action:'quote',rates:[70],reference:'RB-1'}),e=>e.status===403);
-  applySupplierAction(c,rahati,{action:'quote',rates:[70],reference:'RB-1',manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
-  assert.equal(c.bids[0].total,140);
+  applySupplierAction(c,rahati,{action:'quote',rates:[120],reference:'RB-1',manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
+  assert.equal(c.bids[0].total,240);
+  assert.equal(c.bids[0].customerTotal,242);
+  assert.deepEqual(c.bids[0].customerRates,[121]);
   assert.equal(c.snags[0].rate,121);
   assert.equal(supplierStage(rahati,c),'quotation-submitted');
   assert.throws(()=>applySupplierAction(c,rahati,{action:'quote',rates:[70],reference:'RB-1'}),e=>e.status===403);
