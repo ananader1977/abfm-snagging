@@ -22,7 +22,7 @@ function supplierNoticeTarget(caseRecord) {
   const centsTotal=lines.reduce((sum,line)=>sum+cents(line.rate*line.qty),0);
   if(!lines.length||!lines.every(line=>Number.isFinite(line.rate)&&Number.isFinite(line.qty))||
     !Number.isSafeInteger(centsTotal)||centsTotal<=0)return null;
-  return Math.round(centsTotal*0.79)/100;
+  return Math.floor(centsTotal*100/116)/100;
 }
 function reviewBoqCorrection(c,user,body,catalog,now=new Date()){
   if(!['abfm','operations'].includes(user.role))throw new StorageError(403,'Only ABFM may review a BOQ correction.');
@@ -78,7 +78,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     const suppliedCustomerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
     const customerRates=c.snags.map((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      return nonBoq?suppliedCustomerRates[index]??null:null;
+      return nonBoq?suppliedCustomerRates[index]??null:line.rate;
     });
     if(suppliedCustomerRates.length!==c.snags.length||c.snags.some((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'),rate=customerRates[index];
@@ -88,7 +88,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     }
     const clientRates=c.snags.map((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      return nonBoq?customerRates[index]:Math.ceil(rates[index]/.79*100)/100;
+      return nonBoq?customerRates[index]:line.rate;
     });
     const manualAttachment=quotationAttachment(body.manualAttachment);
     if(user.supplier==='Rahati Bayti'&&!manualAttachment)throw new StorageError(400,'Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');

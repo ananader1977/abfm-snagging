@@ -68,7 +68,7 @@
       '<label>Delivery period from receipt of P.O. and permit (days)<input name="deliveryDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.deliveryDays||'')+'"></label>'+
       '<label>Work completion period from permit and advance payment (days)<input name="completionDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.completionDays||'')+'"></label></fieldset>';
     const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-    const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Enter your actual cost and proposed customer price for each custom scope. Non-BOQ client prices are included in the overall target. The agreed 20% net rate instruction applies.</p>':'';
+    const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Client price starts at actual cost plus 15%. You can adjust it or enter 0 if not quoting.</p>':'';
     const lines=record.items.map((line,i)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
       const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="number" min="0" max="100000000" step=".01" value="'+(Number.isFinite(line.proposedRahatiRate)?line.proposedRahatiRate:Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
@@ -114,7 +114,7 @@
     const render=()=>{
       const client=view==='client';
       dialog.innerHTML=(client
-        ?rahatiQuotationDocument(c,quotation.reference,quotation.customerRates?.map((rate,i)=>Number.isFinite(rate)?rate:(quotation.rates[i]>0?Math.ceil(quotation.rates[i]/.79*100)/100:0))||[],template,[],true)
+        ?rahatiQuotationDocument(c,quotation.reference,c.snags.map((line,i)=>quotation.customerRates?.[i]??line.rate??0),template,[],true)
         :rahatiQuotationDocument(c,quotation.reference,quotation.rates,template,quotation.customerRates||[],false,true))+
         '<p><strong>'+(client?'Client-price quotation':'Actual-cost quotation')+'</strong></p>'+
         '<button class="actual secondary" type="button">Actual-cost quotation</button> <button class="client secondary" type="button">Client-price quotation</button> '+
@@ -375,35 +375,25 @@
       };
       const customerRates=()=>record.items.map((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?readRate(quote.elements['customerRate'+i].value):null);
       const clientRates=()=>{
-        const actual=rates(),proposed=customerRates();
-        return record.items.map((line,i)=>{
-          const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-          return nonBoq?proposed[i]:actual[i]!==null?Math.ceil(actual[i]/.79*100)/100:null;
-        });
+        const proposed=customerRates();
+        return record.items.map((line,i)=>isNonBoq(line)?proposed[i]:line.rate);
       };
+      const suggest=(i)=>{
+        const field=quote.elements['customerRate'+i];
+        if(field&&(field.value===''||field.dataset.suggested==='true')){
+          field.value=suggestedClientPrice(readRate(quote.elements['rate'+i].value));
+          field.dataset.suggested='true';
+        }
+      };
+      record.items.forEach((_,i)=>suggest(i));
       const update=()=>{
-        const target=$('supplierTarget'),current=rates(),proposed=customerRates();
-        const nonBoq=record.items.map((line,index)=>({line,index})).filter(({line})=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-        if(nonBoq.some(({index})=>proposed[index]===null)){target.classList.remove('error');target.textContent='Enter a client price for each Non-BOQ line to calculate the target.';return;}
-        const boqCount=record.items.length-nonBoq.length;
-        if(boqCount&&!Number.isFinite(record.targetBudget)){target.classList.remove('error');target.textContent='ABFM target budget is unavailable.';return;}
-        if(current.some(rate=>rate===null)){target.classList.remove('error');target.textContent='Enter all Rahati rates to check the overall target.';return;}
-        const targetBudget=(Number.isFinite(record.targetBudget)?record.targetBudget:0)+nonBoq.reduce((sum,{line,index})=>sum+Math.round(proposed[index]*line.qty*.79*100)/100,0);
-        const offered=record.items.reduce((sum,line,index)=>sum+Math.round(current[index]*line.qty*100)/100,0);
-        const over=offered>targetBudget+.005;
-        target.classList.toggle('error',over);
-        target.textContent='ABFM target budget: '+money(targetBudget)+' before VAT. Rahati offered price: '+money(offered)+'. '+(over?'Over target.':'Within target.');
+        const notice=rahatiBudgetNotice(c,rates(),[],customerRates());
+        $('supplierTarget').classList.toggle('error',notice.over);
+        $('supplierTarget').textContent=notice.text;
       };
       quote.addEventListener('input',event=>{
         const match=event.target.name?.match(/^rate(\d+)$/);
-        if(match){
-          const i=Number(match[1]),line=record.items[i],nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-          const customer=quote.elements['customerRate'+i];
-          if(!nonBoq&&customer?.dataset.suggested==='true'){
-            const value=readRate(event.target.value);
-            customer.value=value>0?(Math.ceil(value/.79*100)/100).toFixed(2):'';
-          }
-        }
+        if(match)suggest(Number(match[1]));
         if(event.target.name?.startsWith('customerRate'))delete event.target.dataset.suggested;
         update();
       });
