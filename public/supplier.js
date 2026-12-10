@@ -347,8 +347,9 @@
       wireSubmit(correction,async fields=>{
         const ref=String(fields.get('ref')||'').trim();
         if(!supplierState.correctionCatalog.some(l=>l.ref===ref))throw Error('Select an approved BOQ reference.');
-        await supplierWrite(record,'propose-boq-correction',{index:Number(fields.get('index')),ref,qty:Number(fields.get('qty')),actualRate:readRate(fields.get('actualRate')),reason:String(fields.get('reason')||'')});
-        await loadAssigned('BOQ correction submitted for ABFM approval.');
+        const notifications=await supplierWrite(record,'propose-boq-correction',{index:Number(fields.get('index')),ref,qty:Number(fields.get('qty')),actualRate:readRate(fields.get('actualRate')),reason:String(fields.get('reason')||'')});
+        const notice=notifications.find(item=>item.event==='boq-approval-requested');
+        await loadAssigned(notice?.status==='sent'?'BOQ change submitted. Operations has been emailed.':'BOQ change submitted. The Operations email could not be confirmed.');
       });
     }
     const quote=$('supplierQuote');
