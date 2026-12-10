@@ -4,6 +4,19 @@ const {supplierStage}=require('./central-accounts');
 
 const inputText=(value,length=1000)=>typeof value==='string'?value.trim().slice(0,length):'';
 const cents=value=>Math.round(value*100);
+function quotationAttachment(file){
+    if(file!=null){
+      const allowed=new Set(['application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
+      const match=typeof file?.data==='string'?file.data.match(/^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet);base64,([A-Za-z0-9+/]+={0,2})$/):null;
+      if(typeof file?.name!=='string'||!file.name.trim()||!allowed.has(file.mime)||!match||match[1]!==file.mime){
+        throw new StorageError(400,'Attach a PDF or Excel quotation file.');
+      }
+      const bytes=Buffer.from(match[2],'base64');
+      if(!bytes.length||bytes.length>20*1024*1024)throw new StorageError(413,'The manual quotation attachment must be smaller than 20 MB.');
+      return {name:file.name.replace(/[^A-Za-z0-9._ -]/g,'_').trim().slice(0,180),mime:file.mime,data:file.data};
+    }
+    return null;
+}
 function supplierNoticeTarget(caseRecord) {
   const lines=caseRecord.snags.filter(line=>line.source!=='Non-BOQ'&&!String(line.ref||'').startsWith('NBOQ-'));
   const centsTotal=lines.reduce((sum,line)=>sum+cents(line.rate*line.qty),0);
@@ -47,6 +60,15 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     append('Rahati proposed BOQ correction · '+original.ref+' → '+replacement.ref);
     return;
   }
+  if(body.action==='quote-draft'&&stage==='quotation'){
+    if(c.boqCorrection?.status==='pending')throw new StorageError(409,'Wait for the BOQ correction review before saving.');
+    const validRates=values=>Array.isArray(values)&&values.length===c.snags.length&&values.every(v=>v===null||(Number.isFinite(v)&&v>=0&&v<=1e8));
+    if(!validRates(body.rates)||!validRates(body.customerRates))throw new StorageError(400,'Check the draft rates and refresh the scope if it has changed.');
+    const terms=Object.fromEntries(['date','validityDays','deliveryDays','completionDays'].map(key=>[key,inputText(body.details?.detailed?.[key],32)]));
+    c.rahatiQuoteDraft={reference:inputText(body.reference,120),template:body.template==='standard'?'standard':'detailed',
+      terms,manualAttachment:quotationAttachment(body.manualAttachment),lines:c.snags.map((s,i)=>({ref:s.ref,qty:s.qty,unit:s.unit,description:s.description,rate:body.rates[i],customerRate:body.customerRates[i]}))};
+    return;
+  }
   if(body.action==='quote'&&stage==='quotation'){
     if(c.boqCorrection?.status==='pending')throw new StorageError(409,'ABFM must review the pending BOQ correction before quotation submission.');
     const reference=inputText(body.reference,120), rates=body.rates;
@@ -68,18 +90,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
       return nonBoq?customerRates[index]:Math.ceil(rates[index]/.79*100)/100;
     });
-    let manualAttachment=null;
-    if(body.manualAttachment!=null){
-      const file=body.manualAttachment;
-      const allowed=new Set(['application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
-      const match=typeof file?.data==='string'?file.data.match(/^data:(application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet);base64,([A-Za-z0-9+/]+={0,2})$/):null;
-      if(typeof file?.name!=='string'||!file.name.trim()||!allowed.has(file.mime)||!match||match[1]!==file.mime){
-        throw new StorageError(400,'Attach a PDF or Excel quotation file.');
-      }
-      const bytes=Buffer.from(match[2],'base64');
-      if(!bytes.length||bytes.length>20*1024*1024)throw new StorageError(413,'The manual quotation attachment must be smaller than 20 MB.');
-      manualAttachment={name:file.name.replace(/[^A-Za-z0-9._ -]/g,'_').trim().slice(0,180),mime:file.mime,data:file.data};
-    }
+    const manualAttachment=quotationAttachment(body.manualAttachment);
     if(user.supplier==='Rahati Bayti'&&!manualAttachment)throw new StorageError(400,'Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(clientRates[index]*line.qty),0)/100;
@@ -97,6 +108,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,customerTotal,manualAttachment,details,template});
     c.step=4;
     const resubmission=Boolean(c.quoteResubmissionRequested);
+    delete c.rahatiQuoteDraft;
     delete c.quoteResubmissionRequested;
     append((resubmission?'Resubmitted quotation ':'Quotation ')+reference+' from '+user.supplier);
     return;
