@@ -119,7 +119,8 @@ async function workflowEmails(previousState,nextState){
         proposal.qty!=null&&'Proposed quantity: '+proposal.qty+' '+(proposal.replacement?.unit||''),
         proposal.reason&&'Reason: '+proposal.reason,
         'Review in Operations: '+base+'/operations#case='+encodeURIComponent(record.id)].filter(Boolean).join('\n');
-      queued.push({event:'boq-approval-requested',to:settings.operationsEmail,subject:'BOQ change awaiting Operations approval · '+id,body,reference:id});
+      const addresses=[...new Set(String(settings.operationsEmail||'').split(',').map(address=>address.trim().toLowerCase()).filter(Boolean))];
+      for(const to of addresses.length?addresses:[''])queued.push({event:'boq-approval-requested',to,subject:'BOQ change awaiting Operations approval · '+id,body,reference:id});
     }
     let event=null,recipients=[];
     if(!old&&record.step===0){
@@ -383,7 +384,7 @@ async function stateApi(req,res,pathname,session){
     if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can edit notification settings.'});
     const rahatiEmail=typeof payload.rahatiEmail==='string'?payload.rahatiEmail.trim():'';
     const operationsEmail=typeof payload.operationsEmail==='string'?payload.operationsEmail.trim():null;
-    if(operationsEmail&&!validEmail(operationsEmail))return respondJson(res,400,{error:'Enter a valid Operations email address.'});
+    if(operationsEmail&&operationsEmail.split(',').some(address=>!validEmail(address.trim())))return respondJson(res,400,{error:'Enter a valid Operations email address.'});
     const rawEmails=Array.isArray(payload.engineerEmails)?payload.engineerEmails:
       typeof payload.engineerEmails==='string'?payload.engineerEmails.split(/[\n,;]+/):[];
     const engineerEmails=[...new Set(rawEmails.map(value=>String(value||'').trim()).filter(Boolean))];
