@@ -278,6 +278,13 @@
     renderCaseList();
   },{passive:true});
 
+  function submittedQuotations(record){
+    const quotes=record.quotations||[];
+    if(!quotes.length)return '';
+    return '<section><h2>Submitted quotations</h2>'+
+      quotes.map((quote,index)=>'<p><button type="button" class="view-supplier-quote" data-quote="'+index+'">View quotation · '+e(quote.reference)+'</button></p>').join('')+
+      (record.stage==='quotation-submitted'?'<p class="status">Read-only · Submitted to Operations.</p>':'')+'</section>';
+  }
   function renderAssigned(message=''){
     if(supplierState.revision===null)return;
     const visible=matchingCases();
@@ -299,12 +306,12 @@
       '<p><strong>CAFM:</strong> '+e(record.inspection||'—')+(record.reinstatement?' / '+e(record.reinstatement):'')+'</p></details>';
     detail.innerHTML='<article><h1>'+e(record.site)+'</h1>'+caseInfo+'<h2>Workflow stages</h2>'+workflow+banner+
       (record.step>=3&&record.items?.length?'<button type="button" id="viewRfqDocument">RFQ document · Print / Save PDF</button> ':'')+
-      signedWcr+correctionPanel(record)+
+      submittedQuotations(record)+signedWcr+correctionPanel(record)+
       (record.stage==='quotation'?(record.boqCorrection?'':quotationForm(record,c)):record.stage==='reinspection'?'':caseRows(['Snag No.','Line type','Reference','Scope of work','Unit','Qty','Before photo'],record.items.map((line,i)=>[
         i+1,(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',
         e(line.ref),e(line.description),e(line.unit),line.qty,photo(line.before,'Before')
       ])))+(record.stage==='reinspection'?reinspectionForm(record,c):
-        record.stage==='quotation-submitted'?'<p>Your quotation has been received by ABFM. It remains available above.</p>':
+        record.stage==='quotation-submitted'?'':
         record.stage==='award-status'?'<p>Your quotation and case status are available above while ABFM processes approval and authorization.</p>':
         record.stage==='completed'?'<p>Work is signed off. Your quotation and submitted signed WCR remain available above.</p>':
         '<p>Your report was submitted and is awaiting ABFM Engineer verification.</p>')+'</article>';
