@@ -80,7 +80,7 @@
       lineTable+
       '<label class="manual-quotation-upload">Attach your quotation in Rahati’s format (PDF or Excel; required before submission)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><small class="manual-quotation-help">This file is saved for reference and can be downloaded alongside the actual-cost and client-price quotations.</small>'+
       '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
-      '<button id="supplierPreviewActual" type="button">Preview actual-cost quotation</button><button id="supplierPreviewClient" type="button">Preview client-price quotation</button><button type="submit">Submit quotation</button></form>';
+      '<button id="supplierPreviewActual" type="button">Preview actual-cost quotation</button><button id="supplierPreviewClient" type="button">Preview client-price quotation</button><button id="saveQuoteDraft" type="button" class="secondary">Save draft</button><button type="submit">Submit quotation</button></form>';
   }
   function previewSupplierQuotation(c,reference,rates,customerRates,template,view,onReference){
     const dialog=document.createElement('dialog');
@@ -353,6 +353,19 @@
     }
     const quote=$('supplierQuote');
     if(quote){
+      const draft=record.quoteDraft;
+      if(draft){
+        quote.elements.reference.value=draft.reference;
+        quote.elements.template.value=draft.template;
+        for(const [name,value] of Object.entries(draft.terms))quote.elements[name].value=value;
+        record.items.forEach((item,i)=>{
+          const line=draft.lines[i];
+          if(!line||['ref','qty','unit','description'].some(key=>line[key]!==item[key]))return;
+          quote.elements['rate'+i].value=line.rate??'';
+          if(quote.elements['customerRate'+i])quote.elements['customerRate'+i].value=line.customerRate??'';
+        });
+        if(draft.manualAttachment)quote.elements.manualQuote.after(document.createTextNode('Saved attachment: '+draft.manualAttachment.name));
+      }
       const rates=()=>record.items.map((_,i)=>readRate(quote.elements['rate'+i].value));
       const quotationDetailValues=()=>{
         const fields={date:quote.elements.date.value,validityDays:quote.elements.validityDays.value,
@@ -403,10 +416,22 @@
       };
       $('supplierPreviewActual').onclick=()=>preview('actual');
       $('supplierPreviewClient').onclick=()=>preview('client');
+      const draftButton=$('saveQuoteDraft');
+      draftButton.onclick=async ()=>{
+        const submit=quote.querySelector('button[type="submit"]');
+        draftButton.disabled=submit.disabled=true;
+        try{
+          const fields=new FormData(quote),file=fields.get('manualQuote');
+          const manualAttachment=file?.size?await readManualQuote(file):draft?.manualAttachment||null;
+          await supplierWrite(record,'quote-draft',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),template:fields.get('template'),details:quotationDetailValues(),manualAttachment});
+          await loadAssigned('Quotation draft saved. Reopen this case to continue.');
+        }catch(error){showError(error.message);}
+        finally{draftButton.disabled=submit.disabled=false;}
+      };
       wireSubmit(quote,async fields=>{
         const file=fields.get('manualQuote');
-        if(!file?.size)throw Error('Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
-        const manualAttachment=await readManualQuote(file);
+        const manualAttachment=file?.size?await readManualQuote(file):draft?.manualAttachment;
+        if(!manualAttachment)throw Error('Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
         await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),
           manualAttachment,template:fields.get('template'),details:quotationDetailValues()});
         await loadAssigned('Your actual-cost and client-price quotations were submitted to ABFM.');
