@@ -734,6 +734,28 @@ const port = Number(process.env.PORT ?? 3000);
   if(migration.itemCount||migration.catalogCount)console.log('BOQ reference migration applied',JSON.stringify(migration));
   const budgetSync=await storage.synchronizeVendorBudgets();
   console.log('Approved vendor budget synchronization',JSON.stringify(budgetSync));
+  if(!staging){
+    const {revision,state}=await storage.get();
+    const record=state.cases.find(c=>c.id==='SG-C94DD716');
+    const event='RFQ unit rates reconciled with SG-C94DD716.xlsx';
+    const prices=new Map([
+      ['Existing BOQ - 47',[75,20.7,23]],['Existing BOQ - 353',[1,76.5,85]],
+      ['Existing BOQ - 133',[5,22.5,25]],['Existing BOQ - 284',[1,270,300]]
+    ]);
+    if(record?.step===3&&!record.bids.length&&!record.history.some(h=>h.event===event)&&
+       record.snags.length===prices.size&&new Set(record.snags.map(s=>s.ref)).size===prices.size&&
+       record.snags.every(s=>prices.get(s.ref)?.[0]===s.qty)){
+      for(const line of record.snags){
+        const [,actual,client]=prices.get(line.ref);
+        line.rate=client;
+        line.proposedRahatiRate=actual;
+        const saved=record.rahatiQuoteDraft?.lines?.find(l=>l.ref===line.ref&&l.qty===line.qty);
+        if(saved)saved.rate=actual;
+      }
+      record.history.unshift({event,time:new Date().toISOString()});
+      await storage.write(revision,state,'RFQ rate reconciliation','update');
+    }
+  }
 })().then(()=>{
   server.listen(port,host,()=>console.log('ABFM Snagging server listening on port '+server.address().port));
 }).catch(error=>{
