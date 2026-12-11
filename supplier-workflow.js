@@ -22,7 +22,7 @@ function supplierNoticeTarget(caseRecord) {
   const centsTotal=lines.reduce((sum,line)=>sum+cents(line.rate*line.qty),0);
   if(!lines.length||!lines.every(line=>Number.isFinite(line.rate)&&Number.isFinite(line.qty))||
     !Number.isSafeInteger(centsTotal)||centsTotal<=0)return null;
-  return Math.floor(centsTotal*100/116)/100;
+  return Math.floor(centsTotal*100/121)/100;
 }
 function reviewBoqCorrection(c,user,body,catalog,now=new Date()){
   if(!['abfm','operations'].includes(user.role))throw new StorageError(403,'Only ABFM may review a BOQ correction.');

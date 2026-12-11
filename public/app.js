@@ -292,7 +292,7 @@ function budgetUplift(c,bid) {
   const budget=c.snags.reduce((sum,snag,index)=>sum+cents(amount(bid.rates[index],snag.qty)),0);
   const selling=c.snags.reduce((sum,snag,index)=>sum+cents(amount(isNonBoq(snag)&&bid.supplier==='Rahati Bayti'?customerPrice(bid,index):snag.rate,snag.qty)),0);
   if(!Number.isSafeInteger(budget)||!Number.isSafeInteger(selling)||selling<0||budget<0)return null;
-  return {budget,selling,meets:budget===0||BigInt(selling)*100n>=BigInt(budget)*(bid.supplier==='Rahati Bayti'?116n:121n),applicable:true};
+  return {budget,selling,meets:budget===0||BigInt(selling)*100n>=BigInt(budget)*121n,applicable:true};
 }
 function quotationAllowed(c,bid) {
   return Boolean(bid&&c.snags.length&&c.snags.every(snag=>Number.isFinite(snag.rate))&&(bid.supplier==='Rahati Bayti'?budgetUplift(c,bid)!==null:budgetUplift(c,bid)?.meets));
@@ -300,18 +300,18 @@ function quotationAllowed(c,bid) {
 const priceGateMessage = 'Check the quotation rates and quantities. Approved ABFM BOQ prices apply to BOQ lines; Rahati proposed customer prices apply to Non-BOQ lines.';
 const changedRate = (snag, vendorRate) => Number.isFinite(snag.budget) && cents(snag.budget)!==cents(vendorRate);
 function suggestedClientPrice(actual) {
-  return Number.isFinite(actual)?(Math.round(cents(actual)*116/100)/100).toFixed(2):'';
+  return Number.isFinite(actual)?(Math.round(cents(actual)*121/100)/100).toFixed(2):'';
 }
 function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
   let actual=0, selling=0;
   for(const [i,line] of c.snags.entries()){
     const price=isNonBoq(line)?customerRates[i]:line.rate;
-    if(!Number.isFinite(price)||!Number.isFinite(rates[i]))return {text:'Enter all actual costs and client prices to check the 16% target.',over:false};
+    if(!Number.isFinite(price)||!Number.isFinite(rates[i]))return {text:'Enter all actual costs and client prices to check the 21% target.',over:false};
     actual+=cents(amount(rates[i],line.qty));
     selling+=cents(amount(price,line.qty));
   }
-  const required=Math.ceil(actual*116/100), shortfall=required-selling;
-  const message='Actual quotation '+money(actual/100)+' · Client quotation '+money(selling/100)+' · 16% target '+money(required/100)+' before VAT. ';
+  const required=Math.ceil(actual*121/100), shortfall=required-selling;
+  const message='Actual quotation '+money(actual/100)+' · Client quotation '+money(selling/100)+' · 21% target '+money(required/100)+' before VAT. ';
   return {text:message+(shortfall>0?'Below target by '+money(shortfall/100)+'. You can increase a quoted non-BOQ client price, reduce your actual BOQ rate where applicable, or submit as entered.':'Target achieved.'),over:shortfall>0};
 }
 function vendorBudget(snag,catalog) {
@@ -1278,7 +1278,7 @@ function receivedQuoteDetails(c,bid){
     ?'<p><strong>Submitted total:</strong> '+price(bid.total)+' before VAT</p>':'';
   const pricing=uplift?'<p class="'+(uplift.meets?'meta':'error')+'">Combined customer selling price: '+price(uplift.selling/100)+
     ' · '+(uplift.meets?'Meets the pricing target':'Below the pricing target')+'</p>':'';
-  const target=uplift&&bid.supplier==='Rahati Bayti'?Math.floor(uplift.selling*100/116):null;
+  const target=uplift&&bid.supplier==='Rahati Bayti'?Math.floor(uplift.selling*100/121):null;
   const targetStatus=target===null?'':'<p class="'+(uplift.budget>target?'error':'meta')+'">Rahati target budget: '+price(target/100)+
     ' · '+(uplift.budget>target?'Above target':'Within target')+'</p>';
   if(!c.snags.length)return submitted+pricing+targetStatus+'<p class="meta">No snag items recorded.</p>';
@@ -1427,7 +1427,7 @@ function render() {
     field('ref','ABFM BOQ reference','text','readonly')+'<div id="ratePreview" class="meta"></div>'+field('unit','Unit of measure')+'</div>'+
     '<div id="nonBoqFields" hidden>'+field('customDescription','Non-BOQ work description')+field('customUnit','Unit of measure')+
     optionalField('customRate','ABFM BOQ Price (AED) · optional during snagging','number','min="0.01" max="100000000" step=".01"')+
-    '<p class="meta">Rahati’s 16% target compares the complete client and actual quotations.</p></div>'+
+    '<p class="meta">Rahati’s 21% target compares the complete client and actual quotations.</p></div>'+
     field('qty','Measured quantity','number','min=".01" step=".01"')+upload('before','Before photo')+field('notes','Observation / recommended work'),'Add confirmed snag')+(c.snags.length?button('confirm','Publish inspection and confirm snags'):button('no-work','Publish inspection · no reinstatement required'));
   if(c.step===2)panel=confirmedSnagEditor(c)+(c.snags.length?form('rfq',field('deadline','Quote deadline','date')+field('instructions','Site instructions'),'Record RFQ to Rahati Bayti and Guardian'):'');
   if(c.step===4){
