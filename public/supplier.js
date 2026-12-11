@@ -10,6 +10,17 @@
     if(target)target.textContent=message;
   };
 
+  const draftNotice=document.createElement('div');
+  draftNotice.className='supplier-draft-notice';
+  draftNotice.setAttribute('role','status');
+  document.body.append(draftNotice);
+  let draftNoticeTimer;
+  function showDraftSaved(){
+    clearTimeout(draftNoticeTimer);
+    draftNotice.textContent='Quotation draft saved.';
+    draftNoticeTimer=setTimeout(()=>{draftNotice.textContent='';},4500);
+  }
+
   async function loadAssigned(message=''){
     const response=await fetch('/api/assigned',{cache:'no-store'});
     const result=await response.json();
@@ -410,13 +421,15 @@
       $('supplierPreviewClient').onclick=()=>preview('client');
       const draftButton=$('saveQuoteDraft');
       draftButton.onclick=async ()=>{
+        draftNotice.textContent='';
         const submit=quote.querySelector('button[type="submit"]');
         draftButton.disabled=submit.disabled=true;
         try{
           const fields=new FormData(quote),file=fields.get('manualQuote');
           const manualAttachment=file?.size?await readManualQuote(file):draft?.manualAttachment||null;
           await supplierWrite(record,'quote-draft',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),template:fields.get('template'),details:quotationDetailValues(),manualAttachment});
-          await loadAssigned('Quotation draft saved. Reopen this case to continue.');
+          showDraftSaved();
+          await loadAssigned();
         }catch(error){showError(error.message);}
         finally{draftButton.disabled=submit.disabled=false;}
       };
