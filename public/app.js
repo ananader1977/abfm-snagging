@@ -300,7 +300,7 @@ function quotationAllowed(c,bid) {
 const priceGateMessage = 'Check the quotation rates and quantities. Approved ABFM BOQ prices apply to BOQ lines; Rahati proposed customer prices apply to Non-BOQ lines.';
 const changedRate = (snag, vendorRate) => Number.isFinite(snag.budget) && cents(snag.budget)!==cents(vendorRate);
 function suggestedClientPrice(actual) {
-  return Number.isFinite(actual)?(Math.round(cents(actual)*115/100)/100).toFixed(2):'';
+  return Number.isFinite(actual)?(Math.round(cents(actual)*116/100)/100).toFixed(2):'';
 }
 function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
   let actual=0, selling=0;
@@ -312,7 +312,7 @@ function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
   }
   const required=Math.ceil(actual*116/100), shortfall=required-selling;
   const message='Actual quotation '+money(actual/100)+' · Client quotation '+money(selling/100)+' · 16% target '+money(required/100)+' before VAT. ';
-  return {text:message+(shortfall>0?'Below target by '+money(shortfall/100)+'. You may increase a quoted non-BOQ client price or submit as entered.':'Target achieved.'),over:shortfall>0};
+  return {text:message+(shortfall>0?'Below target by '+money(shortfall/100)+'. You can increase a quoted non-BOQ client price, reduce your actual BOQ rate where applicable, or submit as entered.':'Target achieved.'),over:shortfall>0};
 }
 function vendorBudget(snag,catalog) {
   if(isNonBoq(snag))return null;
