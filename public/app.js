@@ -1363,7 +1363,7 @@ function render() {
   renderedCasePageSize=pageSize;
   casePage=Math.max(0,Math.min(casePage,pageCount-1));
   const start=casePage*pageSize,pageCases=visible.slice(start,start+pageSize);
-  $('cases').innerHTML=visible.length?pageCases.map(({c})=>'<div class="case-row">'+(operationsMode?'':'<label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label>')+'<button type="button" class="secondary" data-case-id="'+e(c.id)+'" '+(selected===c.id?'aria-current="true"':'')+'>'+e([c.id,c.tenantName,c.building,c.site,steps[c.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · '))+'</button></div>').join(''):'<p class="meta case-empty">No cases match these search filters.</p>';
+  $('cases').innerHTML=visible.length?pageCases.map(({c})=>'<div class="case-row">'+(operationsMode?'':'<label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label>')+'<button type="button" class="secondary" data-stage="'+e(steps[c.step])+'" data-case-id="'+e(c.id)+'" '+(selected===c.id?'aria-current="true"':'')+'>'+e([c.id,c.tenantName,c.building,c.site,steps[c.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · '))+'</button></div>').join(''):'<p class="meta case-empty">No cases match these search filters.</p>';
   $('cases').onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button)return;selected=button.dataset.caseId;render();};
   document.querySelectorAll('.case-select input').forEach(box=>box.onchange=()=>{box.checked?markedForDeletion.add(box.value):markedForDeletion.delete(box.value);render();});
   const pagination=$('casePagination');
@@ -1480,7 +1480,7 @@ function render() {
     (c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+
     (c.request?'<p>'+e(c.request)+'</p>':'')+
     (cafmTasks.length?'<p class="meta">CAFM '+cafmTasks.map(e).join(' / ')+'</p>':'')+
-    '<ol class="steps">'+steps.map((s,i)=>'<li '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol>'+
+    '<ol class="steps">'+steps.map((s,i)=>'<li data-stage="'+e(s)+'" '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+
     (earlyInspection?'<h2>Inspection</h2>':'') +panel+boqCorrectionReview(c)+
     (earlyInspection?'<h3>Snag items</h3>':'')+

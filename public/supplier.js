@@ -233,6 +233,7 @@
       button.type='button';
       button.className='secondary case-card';
       button.dataset.caseId=record.id;
+      button.dataset.stage=steps[record.step];
       if(record.id===openCase)button.setAttribute('aria-current','true');
       button.textContent=[record.id,record.tenantName,record.building,record.site,steps[record.step]]
         .filter(Boolean).filter((value,index,values)=>values.indexOf(value)===index).join(' · ');
@@ -299,7 +300,7 @@
       order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rahatiQuotationDetails:record.quotations?.at(-1)?.details||{},rfq:{instructions:record.instructions,deadline:record.deadline}};
     const signedWcr=record.supplierReport?'<section><h2>Submitted signed WCR</h2><p>'+e(record.supplierReport.reference)+'</p>'+
       '<button type="button" id="viewSupplierSignedWcr">View / print signed WCR</button></section>':'';
-    const workflow='<ol class="steps">'+steps.map((label,index)=>'<li'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
+    const workflow='<ol class="steps">'+steps.map((label,index)=>'<li data-stage="'+e(label)+'"'+(index===record.step?' aria-current="step"':'')+'>'+e(label)+'</li>').join('')+'</ol>';
     const caseInfo='<p class="meta">'+[record.id,record.client,record.contact,record.building||record.site,record.tenantName].filter(Boolean).map(e).join(' · ')+'</p>'+
       '<details class="supplier-case-details"><summary>Case details</summary><p><strong>Quotation reference:</strong> '+e(record.quotationReference||'—')+'</p>'+
       '<p><strong>Request:</strong> '+e(record.request||'—')+'</p>'+
