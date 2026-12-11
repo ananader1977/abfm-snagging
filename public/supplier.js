@@ -293,8 +293,12 @@
   function submittedQuotations(record){
     const quotes=record.quotations||[];
     if(!quotes.length)return '';
-    return '<section><h2>Submitted quotations</h2>'+
-      quotes.map((quote,index)=>'<p><button type="button" class="view-supplier-quote" data-quote="'+index+'">View quotation · '+e(quote.reference)+'</button></p>').join('')+
+    const latest=quotes.length-1;
+    const picker=latest>0?'<label>Submitted quotation<select id="supplierQuoteVersion">'+
+      quotes.map((quote,index)=>'<option value="'+index+'" '+(index===latest?'selected':'')+'>'+e(quote.reference)+' · Submission '+(index+1)+'</option>').join('')+
+      '</select></label>':'';
+    return '<section><h2>Submitted quotations</h2>'+picker+
+      '<p><button type="button" id="viewSupplierQuote">View quotation'+(latest===0?' · '+e(quotes[0].reference):'')+'</button></p>'+
       (record.stage==='quotation-submitted'?'<p class="status">Read-only · Submitted to Operations.</p>':'')+'</section>';
   }
   function renderAssigned(message=''){
@@ -327,10 +331,11 @@
         record.stage==='award-status'?'<p>Your quotation and case status are available above while ABFM processes approval and authorization.</p>':
         record.stage==='completed'?'<p>Work is signed off. Your quotation and submitted signed WCR remain available above.</p>':
         '<p>Your report was submitted and is awaiting ABFM Engineer verification.</p>')+'</article>';
-    detail.querySelectorAll('.view-supplier-quote').forEach(button=>button.onclick=()=>{
-      const quote=record.quotations[Number(button.dataset.quote)];
-      if(quote)viewSubmittedQuotation(c,quote,button.dataset.view||'actual');
-    });
+    const viewQuote=$('viewSupplierQuote');
+    if(viewQuote)viewQuote.onclick=()=>{
+      const index=Number($('supplierQuoteVersion')?.value??0);
+      viewSubmittedQuotation(c,record.quotations[index]);
+    };
     detail.querySelectorAll('.download-manual-quote').forEach(button=>button.onclick=()=>{
       const quote=record.quotations[Number(button.dataset.quote)];
       if(quote)downloadManualQuote(quote.manualAttachment);
