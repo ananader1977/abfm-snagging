@@ -533,6 +533,63 @@ function quotationZip(parts) {
   return new Blob([...chunks,...directory,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
 }
 
+async function rfqWorkbookData(dialog){
+  const data={template:'rfq',sheetName:'RFQ',lines:[],pictures:[],width:[7,32,44,11,16],
+    classNames:new Set(),merged:[],styleCells:{},rowHeights:{},breaks:[]};
+  function row(values,style=0,height){
+    const n=data.lines.push(Array.from({length:5},(_,i)=>values[i]??''));
+    for(const [i] of data.width.entries())data.styleCells[String.fromCharCode(65+i)+n]=style;
+    if(height)data.rowHeights[n]=height;
+    return n;
+  }
+  function merge(n,left,right){data.merged.push(left+n+':'+right+n);}
+  async function picture(img,n,column,maxWidth,maxHeight){
+    if(!img)return;
+    await img.decode();
+    const scale=Math.min(maxWidth/img.naturalWidth,maxHeight/img.naturalHeight);
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale*2));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale*2));
+    canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+    data.pictures.push({row:n-1,column,source:canvas.toDataURL('image/png'),description:img.alt,
+      cx:Math.round(canvas.width*9525/2),cy:Math.round(canvas.height*9525/2)});
+  }
+  for(const page of dialog.querySelectorAll('.inspection-sheet')){
+    if(data.lines.length)data.breaks.push(data.lines.length);
+    const title=row(['','',page.querySelector('h2').textContent],1,40);
+    merge(title,'A','B');merge(title,'C','E');
+    await picture(page.querySelector('.inspection-heading img'),title,0,64,48);
+    const meta=[...page.querySelectorAll('.inspection-meta > div')];
+    for(let i=0;i<meta.length;i+=2){
+      const n=row([meta[i].innerText,'',meta[i+1]?.innerText],0,32);
+      merge(n,'A','B');merge(n,'C','E');
+    }
+    row([...page.querySelectorAll('thead th')].map(cell=>cell.textContent),2,30);
+    for(const tr of page.querySelectorAll('tbody tr')){
+      const cells=[...tr.cells],scope=cells[2].innerText;
+      const n=row([Number(cells[0].textContent),'',scope,cells[3].textContent.trim()?Number(cells[3].textContent):'',cells[4].textContent],3,
+        Math.min(409,Math.max(110,16*scope.split('\n').reduce((sum,line)=>sum+Math.max(1,Math.ceil(line.length/38)),0))));
+      data.styleCells['C'+n]=4;
+      await picture(cells[1].querySelector('img'),n,1,205,132);
+    }
+    for(const block of page.querySelectorAll('.inspection-rfq-notes p,.inspection-signatures > h3,.inspection-signatures > p')){
+      const n=row([block.innerText],block.tagName==='H3'?5:0,Math.max(21,17*Math.ceil(block.innerText.length/90)));
+      merge(n,'A','E');
+    }
+    const signers=[...page.querySelectorAll('.inspection-signature-grid > div')];
+    if(signers.length){
+      const n=row([signers[0].innerText,'',signers[1]?.innerText],4,82);
+      merge(n,'A','B');merge(n,'C','E');
+    }
+  }
+  return data;
+}
+function rfqExcelStyles(ns){
+  const font=(size,bold)=>'<font>'+(bold?'<b/>':'')+'<sz val="'+size+'"/><name val="Arial"/></font>';
+  const xf=(fontId,fillId,borderId,align)=>'<xf xfId="0" fontId="'+fontId+'" fillId="'+fillId+'" borderId="'+borderId+'" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>';
+  const edge=name=>'<'+name+' style="thin"><color rgb="FF333333"/></'+name+'>';
+  return '<styleSheet xmlns="'+ns+'"><fonts count="3">'+font(10,false)+font(14,true)+font(10,true)+'</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE599"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border>'+['left','right','top','bottom'].map(edge).join('')+'<diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">'+[xf(0,0,0,'left'),xf(1,0,0,'center'),xf(2,2,1,'center'),xf(0,0,1,'center'),xf(0,0,1,'left'),xf(2,0,0,'left')].join('')+'</cellXfs></styleSheet>';
+}
 function buildQuotationWorkbook(data) {
   const xml=value=>e(String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
   const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -541,46 +598,47 @@ function buildQuotationWorkbook(data) {
     '_rels/.rels':relationships([[1,'officeDocument','xl/workbook.xml']]),
     'xl/_rels/workbook.xml.rels':relationships([[1,'worksheet','worksheets/sheet1.xml'],[2,'styles','styles.xml']]),
     'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xml(data.sheetName||'Quotation')+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
-    'xl/styles.xml':data.template==='dpw'
+    'xl/styles.xml':data.template==='rfq'?rfqExcelStyles(ns):data.template==='dpw'
       ?'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="9"/><name val="Tahoma"/></font><font><b/><sz val="9"/><name val="Tahoma"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="4" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :data.template==='rahati'?'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Tahoma"/></font><font><b/><color rgb="FF08294B"/><sz val="10"/><name val="Tahoma"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC9E3ED"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDFEEF2"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF91AEBB"/></left><right style="thin"><color rgb="FF91AEBB"/></right><top style="thin"><color rgb="FF91AEBB"/></top><bottom style="thin"><color rgb="FF91AEBB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173A63"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
   };
   const drawings=[];
   const pictureRows=new Set(data.pictures.map(item=>item.row));
-  for(const {row,column,source} of data.pictures){
+  for(const {row,column,source,cx=990600,cy=666750} of data.pictures){
     const [uri,encoded]=source.split(',');
     const extension=uri.includes('jpeg')?'jpeg':uri.includes('png')?'png':'webp';
     if(extension==='webp')continue;
     const id=drawings.length+1, filename='photo'+id+'.'+extension;
     parts['xl/media/'+filename]=Uint8Array.from(atob(encoded),char=>char.charCodeAt(0));
-    drawings.push({id,row,column,filename,description:data.pictures.find(item=>item.row===row&&item.column===column)?.description||'Quotation photo'});
+    drawings.push({id,row,column,cx,cy,filename,description:data.pictures.find(item=>item.row===row&&item.column===column)?.description||'Quotation photo'});
   }
   if(drawings.length){
     parts['xl/worksheets/_rels/sheet1.xml.rels']=relationships([[1,'drawing','../drawings/drawing1.xml']]);
     parts['xl/drawings/_rels/drawing1.xml.rels']=relationships(drawings.map(d=>[d.id,'image','../media/'+d.filename]));
-    parts['xl/drawings/drawing1.xml']='<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+drawings.map(({id,row,column,description})=>
-      '<xdr:oneCellAnchor><xdr:from><xdr:col>'+column+'</xdr:col><xdr:colOff>28575</xdr:colOff><xdr:row>'+row+'</xdr:row><xdr:rowOff>28575</xdr:rowOff></xdr:from><xdr:ext cx="990600" cy="666750"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+id+'" name="'+xml(description)+' · BOQ row '+(row+1)+'"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId'+id+'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>').join('')+'</xdr:wsDr>';
+    parts['xl/drawings/drawing1.xml']='<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+drawings.map(({id,row,column,cx,cy,description})=>
+      '<xdr:oneCellAnchor><xdr:from><xdr:col>'+column+'</xdr:col><xdr:colOff>28575</xdr:colOff><xdr:row>'+row+'</xdr:row><xdr:rowOff>28575</xdr:rowOff></xdr:from><xdr:ext cx="'+cx+'" cy="'+cy+'"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="'+id+'" name="'+xml(description)+' · BOQ row '+(row+1)+'"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId'+id+'"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>').join('')+'</xdr:wsDr>';
   }
   parts['[Content_Types].xml']='<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
     (drawings.length?'<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>':'')+'</Types>';
   const width=data.width||[42,58,25,17,17,17,22,25,25];
   const sheetRows=data.lines.map((line,i)=>{
     const row=i+1, bright=i===0||data.classNames.has(row);
-    const height=pictureRows.has(i)?58:Math.min(180,Math.max(18,...line.map((v,j)=>15*Math.ceil(String(v).length/(width[j]||17)))));
+    const height=data.rowHeights?.[row]??(pictureRows.has(i)?58:Math.min(180,Math.max(18,...line.map((v,j)=>15*Math.ceil(String(v).length/(width[j]||17))))));
     return '<row r="'+row+'" ht="'+height+'" customHeight="1">'+line.map((value,j)=>{
       const ref=String.fromCharCode(65+j)+row;
-      const style=data.template==='dpw'?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
+      const style=(data.template==='dpw'||data.template==='rfq')?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
       if(typeof value==='number')return '<c r="'+ref+'" s="'+style+'"><v>'+value+'</v></c>';
       return '<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+xml(value)+'</t></is></c>';
     }).join('')+'</row>';
   }).join('');
-  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
+  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+(data.template==='rfq'?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')+'<dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
     width.map((n,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+n+'" customWidth="1"/>').join('')+
     '</cols><sheetData>'+sheetRows+'</sheetData>'+
     (data.merged?.length?'<mergeCells count="'+data.merged.length+'">'+data.merged.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>':'')+
     '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'+
-    (data.template==='dpw'?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
+    (['dpw','rfq'].includes(data.template)?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
+    (data.breaks?.length?'<rowBreaks count="'+data.breaks.length+'" manualBreakCount="'+data.breaks.length+'">'+data.breaks.map(id=>'<brk id="'+id+'" max="16383" man="1"/>').join('')+'</rowBreaks>':'')+
     (drawings.length?'<drawing r:id="rId1"/>':'')+'</worksheet>';
   return quotationZip(parts);
 }
@@ -1235,7 +1293,7 @@ function report(c,type,selectedRahatiBid) {
     rows(heads,lines))+
     (inspection&&!(operationsMode&&[3,9].includes(c.step))?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
     (quote&&c.step<7&&!(operationsMode&&[3,9].includes(c.step))?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
-    '<button class="print">Print / Save PDF</button> '+(quote||inspectionExport?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
+    '<button class="print">Print / Save PDF</button> '+(quote||inspectionExport||rfqDocument?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
     '<button class="dismiss secondary">Close</button>';
   document.body.append(dialog);
   dialog.querySelector('.print').onclick=()=>{
@@ -1244,6 +1302,15 @@ function report(c,type,selectedRahatiBid) {
     window.print();
   };
   if(inspection&&!(operationsMode&&[3,9].includes(c.step)))attachInspectionEditor(dialog,c);
+  if(rfqDocument){
+    const button=dialog.querySelector('.excel');
+    button.onclick=async ()=>{
+      button.disabled=true;
+      try{downloadExcelFile(await rfqWorkbookData(dialog),'RFQ-'+c.id);}
+      catch(error){button.textContent='Retry Excel download';window.alert('RFQ export failed: '+error.message);}
+      finally{button.disabled=false;}
+    };
+  }
   if(inspectionExport){
     dialog.querySelector('.excel').onclick=()=>downloadExcelFile(inspectionWorkbookData(c,snag),inspectionReportFilename(inspectionReportNumber(c,snag)));
   }
@@ -1514,7 +1581,7 @@ function render() {
     (c.step===5?'<details><summary>Documents and quotations</summary>':'')+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
     (c.snags.length?button('snagReport','Snag report')+' ':'')+
-    (c.published&&c.snags.length?button('rfqDocument','RFQ Document · Print / Save PDF')+' ':'')+
+    (c.published&&c.snags.length?button('rfqDocument','RFQ Document · PDF / Excel')+' ':'')+
     (c.step===4?'':c.bids.filter(bid=>bid.supplier==='Rahati Bayti').map((bid,index,all)=>(c.step===5||c.step===9)&&bid!==(c.bids[c.awardedBid]?.supplier==='Rahati Bayti'?c.bids[c.awardedBid]:all.at(-1))?'':button('actualRahatiQuote'+index,'Actual Rahati quotation · '+e(bid.reference))+' ').join(''))+
     (c.award?button('clientQuote','DP World quotation · Print PDF')+' '+button('tenantQuote','Tenant quotation · Print PDF')+' ':'')+
     (c.bids.length&&c.step!==3&&c.step!==4&&c.step!==5&&c.step!==9?button('quoteSummary','Download quotation summary · Excel')+' ':'')+
