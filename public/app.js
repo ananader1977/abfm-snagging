@@ -46,8 +46,24 @@ function mergeCaseSave(base,data,latest){
   }
   return {...latest,cases:[...remote.values()]};
 }
+function snapshotOf(state){
+  return {cases:new Map(state.cases.map(c=>[c.id,JSON.stringify(c)])),catalog:JSON.stringify(state.catalog)};
+}
+function stateSaveBody(path,revision,state,base){
+  if(path!=='/api/state'||!base)return {revision,state};
+  const changed=[],ids=new Set(state.cases.map(c=>c.id));
+  if([...base.cases.keys()].some(id=>!ids.has(id)))return {revision,state};
+  for(const record of state.cases){
+    const original=base.cases.get(record.id);
+    if(JSON.stringify(record)===original)continue;
+    const prior=original?JSON.parse(original):null;
+    const snags=record.snags.map((line,i)=>prior?.snags?.[i]&&JSON.stringify(line)===JSON.stringify(prior.snags[i])?i:line);
+    changed.push({...record,snags});
+  }
+  return {revision,changed,...(JSON.stringify(state.catalog)===base.catalog?{}:{catalog:state.catalog})};
+}
 function acceptState(result,redraw=true){
-  savedSnapshot={cases:new Map(result.state.cases.map(c=>[c.id,JSON.stringify(c)])),catalog:JSON.stringify(result.state.catalog)};
+  savedSnapshot=snapshotOf(result.state);
   const existing=new Map(cases.map(item=>[item.id,item]));
   cases=result.state.cases.map(item=>{
     const local=existing.get(item.id);
@@ -74,14 +90,14 @@ async function save(path='/api/state',data={cases,catalog},redraw=true){
   try{
     let result;
     try{
-      result=await stateRequest(path,'PUT',{revision,state:data});
+      result=await stateRequest(path,'PUT',stateSaveBody(path,revision,data,savedSnapshot));
     }catch(error){
       if(error.status!==409||path!=='/api/state'||!savedSnapshot)throw error;
       const latest=await stateRequest(path);
       if(latest.revision===revision)throw error;
       const merged=mergeCaseSave(savedSnapshot,data,latest.state);
       if(!merged)throw Error('The same case or its BOQ changed. Keep a copy of your edits, then select Refresh live records and review the latest version before submitting.');
-      result=await stateRequest(path,'PUT',{revision:latest.revision,state:merged});
+      result=await stateRequest(path,'PUT',stateSaveBody(path,latest.revision,merged,snapshotOf(latest.state)));
     }
     acceptState(result,redraw);
     const failed=(result.notifications||[]).filter(item=>item.status!=='sent');

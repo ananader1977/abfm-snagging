@@ -588,7 +588,7 @@ async function stateApi(req,res,pathname,session){
   if(mode==='operations-case-save'){
     const {revision:currentRevision,state:previousState}=await storage.get();
     if(currentRevision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
-    const incoming=payload.state;
+    const incoming=expandCaseChanges(payload,previousState);
     if(!incoming||!Array.isArray(incoming.cases)||!isDeepStrictEqual(incoming.catalog,previousState.catalog))return respondJson(res,403,{error:'Operations cannot change the master BOQ.'});
     const prior=new Map(previousState.cases.map(c=>[c.id,c]));
     const ids=new Set(incoming.cases.map(c=>c.id));
@@ -618,11 +618,28 @@ async function stateApi(req,res,pathname,session){
   if(mode==='save'){
     const {revision:currentRevision,state:previousState}=await storage.get();
     if(currentRevision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
-    const saved=await storage.write(payload.revision,payload.state,identity.username,mode);
-    const notifications=await workflowEmails(previousState,payload.state);
+    const incoming=expandCaseChanges(payload,previousState);
+    const saved=await storage.write(payload.revision,incoming,identity.username,mode);
+    const notifications=await workflowEmails(previousState,incoming);
     return respondJson(res,200,{...saved,notifications});
   }
   return respondJson(res,200,await storage.write(payload.revision,payload.state,identity.username,mode));
+}
+function expandCaseChanges(payload,previous){
+  if(!Object.hasOwn(payload,'changed'))return payload.state;
+  if(!Array.isArray(payload.changed))throw new StorageError(400,'Invalid case changes.');
+  const records=new Map(previous.cases.map(c=>[c.id,c]));
+  for(const record of payload.changed){
+    if(!record||typeof record.id!=='string'||!Array.isArray(record.snags))throw new StorageError(400,'Invalid case update.');
+    const original=records.get(record.id);
+    const snags=record.snags.map((line,i)=>{
+      if(typeof line!=='number')return line;
+      if(line!==i||!original?.snags?.[i])throw new StorageError(400,'Invalid inspection line reference.');
+      return original.snags[i];
+    });
+    records.set(record.id,{...record,snags});
+  }
+  return {...previous,cases:[...records.values()],catalog:Object.hasOwn(payload,'catalog')?payload.catalog:previous.catalog};
 }
 async function handleRequest(req, res) {
   res.setHeader('Cache-Control', 'no-store');
