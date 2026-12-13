@@ -1313,7 +1313,7 @@ function report(c,type,selectedRahatiBid) {
     rows(heads,lines))+
     (inspection&&!(operationsMode&&[3,9].includes(c.step))?inspectionEditor(c)+'<button class="edit-quotation secondary" type="button">Edit inspection report</button> <span class="quote-save-status" role="status"></span> ':'')+
     (quote&&c.step<7&&!(operationsMode&&[3,9].includes(c.step))?quotationEditor(quotationFieldSpecs.filter(([key])=>!tenant||key!=='contact'),quotationFields(c,tenant))+'<button class="edit-quotation secondary" type="button">Edit quotation details</button> <span class="quote-save-status" role="status"></span> ':'')+
-    '<button class="print">Print / Save PDF</button> '+(quote||inspectionExport||rfqDocument?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
+    '<button class="print">Print / Save PDF</button> '+(rfqDocument?'<button class="excel secondary" type="button">Download Excel (.xlsx)</button> <button class="legacy-excel secondary" type="button">Download Excel — Compatibility (.xls)</button> ':quote||inspectionExport?'<button class="excel secondary" type="button">Download Excel</button> ':'')+
     '<button class="dismiss secondary">Close</button>';
   document.body.append(dialog);
   dialog.querySelector('.print').onclick=()=>{
@@ -1323,6 +1323,20 @@ function report(c,type,selectedRahatiBid) {
   };
   if(inspection&&!(operationsMode&&[3,9].includes(c.step)))attachInspectionEditor(dialog,c);
   if(rfqDocument){
+    const legacy=dialog.querySelector('.legacy-excel');
+    legacy.onclick=async ()=>{
+      legacy.disabled=true;
+      try{
+        const data=await rfqWorkbookData(dialog);
+        const response=await fetch('/api/rfq-xls',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+        if(!response.ok)throw Error((await response.json()).error||'Please retry the export.');
+        const blob=await response.blob();
+        const url=URL.createObjectURL(blob),link=document.createElement('a');
+        link.href=url;link.download='RFQ-'+c.id+'-Compatibility.xls';link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }catch(error){window.alert('Compatibility export failed: '+error.message);}
+      finally{legacy.disabled=false;}
+    };
     const button=dialog.querySelector('.excel');
     button.onclick=async ()=>{
       button.disabled=true;

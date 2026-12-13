@@ -653,12 +653,16 @@ async function handleRequest(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   const pathname = req.url.split('?')[0];
-  const sessionRole=requestRole(req,pathname);
+  const sessionRole=requestRole(req,pathname==='/api/rfq-xls'?'/app.js':pathname);
   const cookieName=roleCookieName(sessionRole);
   const namedToken=cookieValue(req,cookieName);
   const legacyToken=cookieValue(req,'snagging_session');
   const token=namedToken||legacyToken;
   const session=await loadSession(token);
+  if(pathname==='/api/rfq-xls'){
+    if(!session||!['abfm','operations','rahati'].includes(session.role))return respondJson(res,403,{error:'Sign in to download the RFQ.'});
+    return require('./rfq-xls')(req,res,respondJson);
+  }
   if(pathname.startsWith('/api/')){
     return stateApi(req,res,pathname,session).catch(error=>{
       if(error instanceof StorageError)return respondJson(res,error.status,{error:error.message});
