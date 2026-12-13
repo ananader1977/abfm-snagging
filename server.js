@@ -363,7 +363,7 @@ async function stateApi(req,res,pathname,session){
   const chunks=[];
   for await (const chunk of req){
     length+=chunk.length;
-    if(length>32*1024*1024){respondJson(res,413,{error:'This batch is too large. Import fewer records at a time.'});return;}
+    if(length>32*1024*1024){respondJson(res,413,{error:mode==='migration'?'This import is too large. Import fewer records at a time.':'The save exceeded the upload limit. Keep your inspection details and reopen the updated case page before retrying.'});return;}
     chunks.push(chunk);
   }
   let payload;
@@ -630,6 +630,14 @@ function expandCaseChanges(payload,previous){
   if(!Array.isArray(payload.changed))throw new StorageError(400,'Invalid case changes.');
   const records=new Map(previous.cases.map(c=>[c.id,c]));
   for(const record of payload.changed){
+    if(record?.appendInspection){
+      const old=records.get(record.id);
+      const {line,activity}=record.appendInspection;
+      if(old?.step!==1||!line||typeof line.ref!=='string'||typeof activity?.event!=='string')
+        throw new StorageError(400,'Invalid inspection addition.');
+      records.set(record.id,{...old,snags:[...old.snags,line],history:[activity,...old.history]});
+      continue;
+    }
     if(!record||typeof record.id!=='string'||!Array.isArray(record.snags))throw new StorageError(400,'Invalid case update.');
     const original=records.get(record.id);
     const snags=record.snags.map((line,i)=>{

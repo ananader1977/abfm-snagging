@@ -57,6 +57,15 @@ function stateSaveBody(path,revision,state,base){
     const original=base.cases.get(record.id);
     if(JSON.stringify(record)===original)continue;
     const prior=original?JSON.parse(original):null;
+    // An inspection addition needs only the new line and its activity entry.
+    if(prior?.step===1&&record.snags.length===prior.snags.length+1&&
+       record.history.length===prior.history.length+1){
+      const restored={...record,snags:record.snags.slice(0,-1),history:record.history.slice(1)};
+      if(JSON.stringify(restored)===original){
+        changed.push({id:record.id,appendInspection:{line:record.snags.at(-1),activity:record.history[0]}});
+        continue;
+      }
+    }
     const snags=record.snags.map((line,i)=>prior?.snags?.[i]&&JSON.stringify(line)===JSON.stringify(prior.snags[i])?i:line);
     changed.push({...record,snags});
   }
