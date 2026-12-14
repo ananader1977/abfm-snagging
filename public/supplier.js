@@ -295,7 +295,7 @@
       quotes.map((quote,index)=>'<option value="'+index+'" '+(index===latest?'selected':'')+'>'+e(quote.reference)+' · Submission '+(index+1)+'</option>').join('')+
       '</select></label>':'';
     return '<section><h2>Submitted quotations</h2>'+picker+
-      '<p><button type="button" id="viewSupplierQuote">View quotation'+(latest===0?' · '+e(quotes[0].reference):'')+'</button></p>'+
+      '<p><button type="button" id="viewSupplierQuote">View quotation'+(latest===0?' · '+e(quotes[0].reference):'')+'</button> '+(quotes[latest].manualAttachment?.data?'<button type="button" class="download-manual-quote secondary" data-quote="'+latest+'">Download latest manual quotation</button>':'')+'</p>'+
       (record.stage==='quotation-submitted'?'<p class="status">Read-only · Submitted to Operations.</p>':'')+'</section>';
   }
   function renderAssigned(message=''){

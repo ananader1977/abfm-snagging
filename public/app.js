@@ -1533,6 +1533,7 @@ function findScopes(catalog,query) {
   return {matches:ranked.filter(match=>match.score===highest).map(match=>match.line),partial:true};
 }
 function caseInformationEditor(c){
+  if(operationsMode&&[3,9,11].includes(c.step))return '<details class="case-information-editor"><summary>Edit location and tenant name</summary>'+form('caseInformation',field('site','Property / unit','text','maxlength="300" value="'+e(c.site||'')+'"')+optionalField('tenantName','Tenant name','text','maxlength="200" value="'+e(c.tenantName||'')+'"')+optionalField('building','Building / location','text','maxlength="200" value="'+e(c.building||'')+'"'),'Save location and tenant name')+'</details>';
   return '<details class="case-information-editor"><summary>Edit case information</summary>'+
     '<p class="meta">Update the client and property details or CAFM task IDs. Saving records the change in the case history.</p>'+
     form('caseInformation',
@@ -1693,7 +1694,7 @@ function render() {
   const pricing=c.step!==4&&c.step!==9&&c.bids.length?(earlyInspection
     ?'<details><summary>Supplier rate comparison</summary>'+bidComparison(c,true)+'</details>'
     :'<h3>Supplier rate comparison</h3>'+bidComparison(c)):'';
-  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+(locked?'':caseInformationEditor(c))+
+  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+
     '<p class="meta">'+[...new Set(summary)].map(e).join(' · ')+'</p>'+
     (c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+
     (c.request?'<p>'+e(c.request)+'</p>':'')+
@@ -1704,6 +1705,7 @@ function render() {
     (earlyInspection?'<h3>Snag items</h3>':'')+
     (c.snags.length&&c.step!==3&&c.step!==4&&c.step!==9?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
     pricing+
+    (c.step>=4&&c.bids.some(b=>b.supplier==='Rahati Bayti'&&b.manualAttachment?.data)?'<div class="case-report-actions">'+button('manualRahatiPersistent','Download submitted manual Rahati quotation')+'</div>':'')+
     (c.step===5?'<details><summary>Documents and quotations</summary>':'')+
     '<div class="case-report-actions">'+(c.published||(c.step===1&&c.snags.length)?button('inspectionReport','Inspection report')+' ':'')+
     (c.snags.length?button('snagReport','Snag report')+' ':'')+
@@ -1715,6 +1717,8 @@ function render() {
     
     (c.wcr?button('completion',c.step===11?'Final WCR':'Partial / draft WCR'):'')+ '</div>'+(c.step===5?'</details>':'')+rollbackPanel+
     '<details><summary>Activity history</summary><ul>'+c.history.map(h=>'<li>'+e(new Date(h.time).toLocaleString('en-AE',{timeZone:'Asia/Dubai'}))+' · '+e(h.event)+'</li>').join('')+'</ul></details></article>';
+  const manualButton=$('manualRahatiPersistent');
+  if(manualButton)manualButton.onclick=()=>{const awarded=c.bids[c.awardedBid];const bid=awarded?.supplier==='Rahati Bayti'&&awarded.manualAttachment?.data?awarded:c.bids.filter(b=>b.supplier==='Rahati Bayti'&&b.manualAttachment?.data).at(-1);if(bid)downloadRahatiManualAttachment(bid.manualAttachment);};
   const correctionReviewForm=$('boqCorrectionReview');
   if(correctionReviewForm)correctionReviewForm.onsubmit=async event=>{
     event.preventDefault();
@@ -1729,9 +1733,10 @@ function render() {
     finally{writePending=false;control.disabled=false;}
   };
   bind('caseInformation',values=>{
-    const updates=Object.fromEntries(['client','site','tenantName','building','contact','request','inspection','reinstatement'].map(key=>[key,String(values[key]||'').trim()]));
-    if(!updates.client||!updates.site)throw Error('Client name and property / unit are required.');
-    const ids=[updates.inspection,updates.reinstatement].filter(Boolean);
+    const keys=operationsMode&&[3,9,11].includes(c.step)?['site','tenantName','building']:['client','site','tenantName','building','contact','request','inspection','reinstatement'];
+    const updates=Object.fromEntries(keys.map(key=>[key,String(values[key]||'').trim()]));
+    if(!(updates.client??c.client)||!updates.site)throw Error('Client name and property / unit are required.');
+    const ids=[updates.inspection??c.inspection,updates.reinstatement??c.reinstatement].filter(Boolean);
     if(cases.some(item=>item.id!==c.id&&[item.inspection,item.reinstatement].some(value=>ids.includes(String(value||'').trim())))){
       throw Error('This CAFM task ID is already linked to another case.');
     }

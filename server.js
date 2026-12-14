@@ -613,7 +613,14 @@ async function stateApi(req,res,pathname,session){
         continue;
       }
       const next=c.step,from=old.step;
-      if([3,9].includes(from))return respondJson(res,403,{error:'This case is locked for Operations while assigned to the supplier.'});
+      if([3,9,11].includes(from)){
+        const allowed=new Set(['site','tenantName','building','history']);
+        const protectedFields=new Set([...Object.keys(old),...Object.keys(c)]);
+        if([...protectedFields].some(key=>!allowed.has(key)&&!isDeepStrictEqual(old[key],c[key])))return respondJson(res,403,{error:'Only location and tenant details can be edited at this stage.'});
+        if(typeof c.site!=='string'||!c.site.trim()||c.site.length>300||['tenantName','building'].some(key=>c[key]!=null&&(typeof c[key]!=='string'||c[key].length>200)))return respondJson(res,400,{error:'Enter valid location and tenant details.'});
+        const changes=['site','tenantName','building'].filter(key=>!isDeepStrictEqual(old[key],c[key]));
+        c.history=changes.length?[{event:'Operations updated case information · '+changes.join(', '),time:new Date().toISOString()},...old.history]:old.history;
+      }
       const noWork=(from===1||from===2)&&next===11&&c.noWork===true&&!c.snags?.length;
       const reject=from===5&&next===4&&c.quoteResubmissionRequested===true&&!c.award;
       const reapproval=from===6&&next===5&&!isDeepStrictEqual(c.quotationDetails,old.quotationDetails);
