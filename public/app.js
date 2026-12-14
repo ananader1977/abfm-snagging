@@ -195,31 +195,43 @@ const readDataUrl = file => new Promise((resolve,reject) => {
   reader.onerror=()=>reject(Error('Unable to read the photo.'));
   reader.readAsDataURL(file);
 });
+// All inspection evidence and signature uploads share this compression policy.
 async function readPhoto(file) {
   if(!file?.size)throw Error('Attach a before or after photo as requested.');
   const supported=/^image\/(jpeg|png|webp)$/i.test(file.type) || (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name));
   if(!supported)throw Error('Choose a JPEG, PNG or WebP photo.');
-  if(file.size<=500000)return readDataUrl(file);
   if(file.size>25000000)throw Error('Choose a photo smaller than 25 MB.');
-  const data=await readDataUrl(file);
+  const original=await readDataUrl(file);
   const image=new Image();
-  image.src=data;
+  image.src=original;
   try { await image.decode(); }
   catch { throw Error('This photo could not be opened. Choose another JPEG, PNG or WebP.'); }
+  const longest=Math.max(image.naturalWidth,image.naturalHeight);
+  if(!longest)throw Error('This photo has invalid dimensions.');
+  const target=250000;
+  const bytes=encoded=>Math.floor(encoded.slice(encoded.indexOf(',')+1).replace(/=+$/,'').length*3/4);
+  // Already compact images retain their original detail and format.
+  if(longest<=1600&&file.size<=target)return original;
   const canvas=document.createElement('canvas');
-  const scale=Math.min(1,1440/Math.max(image.naturalWidth,image.naturalHeight));
-  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
-  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
   const context=canvas.getContext('2d');
-  context.fillStyle='#fff';
-  context.fillRect(0,0,canvas.width,canvas.height);
-  context.drawImage(image,0,0,canvas.width,canvas.height);
-  for(const quality of [.78,.6,.4]){
-    const encoded=canvas.toDataURL('image/jpeg',quality);
-    if(encoded.length<=667000)return encoded;
+  if(!context)throw Error('Photo compression is unavailable in this browser.');
+  for(const limit of [1600,1280,1024,800]){
+    const scale=Math.min(1,limit/longest);
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    context.fillStyle='#fff';
+    context.fillRect(0,0,canvas.width,canvas.height);
+    context.drawImage(image,0,0,canvas.width,canvas.height);
+    for(const quality of [.85,.75,.65,.55,.45]){
+      const encoded=canvas.toDataURL('image/jpeg',quality);
+      if(encoded.startsWith('data:image/jpeg;base64,')&&bytes(encoded)<=target){
+        return file.size<=bytes(encoded)&&longest<=1600?original:encoded;
+      }
+    }
   }
-  throw Error('This photo could not be compressed. Choose a smaller image.');
+  throw Error('This photo could not be compressed to 250 KB. Choose a smaller photo.');
 }
+
 const photo = (src,label) => src ? '<figure><img src="'+e(src)+'" alt="'+label+'"><figcaption>'+label+'</figcaption></figure>' : '';
 const upload = (name,label) => '<div class="photo-input-options"><label>'+e(label)+' · Upload from device<input type="file" name="'+e(name)+'" accept="image/jpeg,image/png,image/webp"></label><label>'+e(label)+' · Take photo<input type="file" name="'+e(name)+'Camera" accept="image/jpeg,image/png,image/webp" capture="environment"></label></div>';
 const selectedPhoto = (values,name) => values[name+'Camera']?.size ? values[name+'Camera'] : values[name];

@@ -44,3 +44,11 @@ test('approved vendor budget synchronization is exact, idempotent and preserves 
   assert.deepEqual(state.cases[0].bids,[{rates:[90],total:180}]);assert.equal(state.cases[0].step,11);
   assert.deepEqual(state.cases[0].history,[{event:'closed'}]);assert.equal(synchronizeVendorBudgets(state).itemCount,0);
 });
+
+test('new photo size ceiling preserves existing evidence and non-image attachments',()=>{
+  const {validateNewPhoto}=require('../central-storage');
+  assert.doesNotThrow(()=>validateNewPhoto({mime:'image/jpeg',bytes:Buffer.alloc(250000)}));
+  assert.throws(()=>validateNewPhoto({mime:'image/png',bytes:Buffer.alloc(250001)}),e=>e.status===413);
+  assert.doesNotThrow(()=>validateNewPhoto({mime:'image/png',bytes:Buffer.alloc(800000)},true));
+  assert.doesNotThrow(()=>validateNewPhoto({mime:'application/pdf',bytes:Buffer.alloc(800000)}));
+});

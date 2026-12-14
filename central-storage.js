@@ -3,6 +3,10 @@ const {createHash}=require('node:crypto');
 
 const prefix='JAFZADPWDEOL-Q1126-';
 const maxAttachment=25*1024*1024;
+const maxNewPhoto=250000;
+function validateNewPhoto(file,alreadyStored=false){
+  if(!alreadyStored&&file.mime.startsWith('image/')&&file.bytes.length>maxNewPhoto)throw new StorageError(413,'New photos must be compressed to 250 KB or less. Refresh the application and select the photo again.');
+}
 const empty={cases:[],catalog:null,sequence:1199};
 
 class StorageError extends Error {
@@ -282,7 +286,13 @@ class CentralStorage {
       const updated=reconcileReferences(candidate,current);
       const ids=attachmentIds(updated);
       for(const [digest,file] of attachments){
-        if(ids.has(digest))await db.query('INSERT INTO snagging_attachment(digest,mime,content) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[digest,file.mime,file.bytes]);
+        if(!ids.has(digest))continue;
+        if(file.mime.startsWith('image/')&&file.bytes.length>maxNewPhoto){
+          // Previously stored photos remain valid; do not rewrite historical evidence.
+          const existing=await db.query('SELECT 1 FROM snagging_attachment WHERE digest=$1',[digest]);
+          validateNewPhoto(file,existing.rows.length>0);
+        }
+        await db.query('INSERT INTO snagging_attachment(digest,mime,content) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[digest,file.mime,file.bytes]);
       }
       const prior=new Map(current.cases.map(c=>[c.id,canonical(c)]));
       const changed=updated.cases.filter(c=>prior.get(c.id)!==canonical(c)).map(c=>c.id);
@@ -296,4 +306,4 @@ class CentralStorage {
   }
 }
 
-module.exports={CentralStorage,StorageError,validateState,reconcileReferences,storeAttachments,restoreAttachments,synchronizeVendorBudgets};
+module.exports={CentralStorage,StorageError,validateState,reconcileReferences,storeAttachments,restoreAttachments,synchronizeVendorBudgets,validateNewPhoto};
