@@ -602,6 +602,76 @@ function rfqExcelStyles(ns){
   const edge=name=>'<'+name+' style="thin"><color rgb="FF333333"/></'+name+'>';
   return '<styleSheet xmlns="'+ns+'"><fonts count="3">'+font(10,false)+font(14,true)+font(10,true)+'</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE599"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border>'+['left','right','top','bottom'].map(edge).join('')+'<diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">'+[xf(0,0,0,'left'),xf(1,0,0,'center'),xf(2,2,1,'center'),xf(0,0,1,'center'),xf(0,0,1,'left'),xf(2,0,0,'left')].join('')+'</cellXfs></styleSheet>';
 }
+async function rahatiWorkbookData(sheet){
+  const data={template:'rahati-reference',sheetName:'Quotation',lines:[],pictures:[],width:[6,35,23,8,9,17,19],classNames:new Set(),merged:[],styleCells:{},rowHeights:{}};
+  const str=node=>(node?.innerText||node?.textContent||'').trim();
+  function row(values,style=0,height=20){
+    const n=data.lines.push(Array.from({length:7},(_,i)=>values[i]??''));
+    for(let i=0;i<7;i++)data.styleCells[String.fromCharCode(65+i)+n]=style;
+    data.rowHeights[n]=height;return n;
+  }
+  function merge(n,a,b){data.merged.push(a+n+':'+b+n);}
+  function full(value,style=0,height=20){const n=row([value],style,height);merge(n,'A','G');return n;}
+  async function pic(img,n,column,w,h){
+    if(!img)return;
+    await img.decode();
+    if(!img.naturalWidth||!img.naturalHeight)throw Error('A quotation image could not be loaded.');
+    const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale*2));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale*2));
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    data.pictures.push({row:n-1,column,source:canvas.toDataURL('image/png'),description:img.alt,cx:Math.round(canvas.width*9525/2),cy:Math.round(canvas.height*9525/2)});
+  }
+  const letter=sheet.querySelector('.rahati-letterhead');
+  const n=row(['','',str(letter?.querySelector('.rahati-trn')),'','',str(letter?.querySelector('.rahati-company-details'))],4,64);
+  merge(n,'A','B');merge(n,'C','E');merge(n,'F','G');await pic(letter?.querySelector('img'),n,0,155,52);
+  full(str(sheet.querySelector('.rahati-reference-title'))||'QUOTATION',4,30);
+  const refs=sheet.querySelectorAll('.rahati-reference-number strong');
+  const refRow=row([str(refs[0]),'','','','',str(refs[1])],4,22);merge(refRow,'A','E');merge(refRow,'F','G');
+  for(const block of sheet.querySelectorAll('.rahati-reference-meta > div:not(.rahati-reference-title):not(.rahati-reference-number)')){
+    const children=block.children;const v=str(children[1]);
+    const r=row([str(children[0]),'',v,'','','',str(children[2])],5,Math.max(24,14*Math.ceil(v.length/65)));
+    merge(r,'A','B');merge(r,'C','F');
+  }
+  const rfq=sheet.querySelector('.rahati-rfq');const r=row(['','',str(rfq?.querySelector('div'))],4,34);merge(r,'A','B');merge(r,'C','G');await pic(rfq?.querySelector('img'),r,0,120,32);
+  for(const node of sheet.children){
+    if(node.matches('.rahati-reference-header'))continue;
+    if(node.matches('h3')){full(str(node),1,22);continue;}
+    if(node.matches('.rahati-scope-summary,.rahati-vendor-details,.rahati-general-notes,.rahati-remarks')){
+      const v=str(node);full(v,0,Math.min(409,Math.max(22,14*v.split('\n').reduce((s,l)=>s+Math.max(1,Math.ceil(l.length/100)),0))));continue;
+    }
+    if(node.matches('.rahati-offer-terms')){
+      for(const p of node.querySelectorAll('p'))full(str(p),6,19);continue;
+    }
+    if(node.matches('.rahati-payment-grid,.quote-signatures')){
+      const blocks=[...node.children];const p=row([str(blocks[0]),'',str(blocks[1]),'','',str(blocks[2])],0,105);merge(p,'A','B');merge(p,'C','E');merge(p,'F','G');continue;
+    }
+    const table=node.matches('table')?node:node.querySelector('table');if(!table)continue;
+    const items=node.matches('.rahati-items'),totals=table.matches('.rahati-totals'),technical=node.matches('.rahati-technical-table');
+    for(const tr of table.rows){
+      const cells=[...tr.cells],header=tr.parentElement.tagName==='THEAD',values=cells.map(str);
+      if(items&&cells.length===7){
+        const numeric=(v)=>{const s=v.replace(/^AED\s*/i,'').replace(/,/g,'');return /^\d+(?:\.\d+)?$/.test(s)?Number(s):v;};
+        const p=row(header?values:[numeric(values[0]),values[1],'',values[3],numeric(values[4]),numeric(values[5]),numeric(values[6])],header?1:2,header?25:Math.min(409,Math.max(65,13*Math.ceil(values[1].length/34))));
+        if(!header){data.styleCells['B'+p]=0;data.styleCells['F'+p]=data.styleCells['G'+p]=3;await pic(cells[2].querySelector('img'),p,2,145,79);}
+      }else if(totals){
+        const v=values[1].replace(/^AED\s*/i,'').replace(/,/g,'');const p=row([values[0],'','','','','',Number(v)],5,22);merge(p,'A','F');data.styleCells['G'+p]=3;
+      }else if(technical&&cells.length===3){
+        const p=row([values[0],values[1],'','',values[2]],header?1:0,header?23:Math.max(30,13*Math.max(Math.ceil(values[1].length/55),Math.ceil(values[2].length/45))));merge(p,'B','D');merge(p,'E','G');
+      }else{
+        const p=row([values[0],values[1],'',values[2],'',values[3]],header?1:0,35);merge(p,'B','C');merge(p,'D','E');merge(p,'F','G');
+      }
+    }
+  }
+  return data;
+}
+function rahatiReferenceExcelStyles(ns){
+  const font=(extra='')=>'<font>'+extra+'<sz val="10"/><name val="Arial"/></font>';
+  const fill=color=>'<fill><patternFill patternType="solid"><fgColor rgb="'+color+'"/><bgColor indexed="64"/></patternFill></fill>';
+  const border='<border>'+['left','right','top','bottom'].map(x=>'<'+x+' style="thin"><color rgb="FF111111"/></'+x+'>').join('')+'<diagonal/></border>';
+  const xf=(f,fill,align,num=0)=>'<xf xfId="0" fontId="'+f+'" fillId="'+fill+'" borderId="1" numFmtId="'+num+'" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>';
+  return '<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;AED &quot;#,##0.00"/></numFmts><fonts count="4">'+font()+font('<b/><color rgb="FFFFFFFF"/>')+font('<b/><i/>')+font('<b/>')+'</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FF355B8C')+fill('FFE6E6E6')+'</fills><borders count="2"><border/>'+border+'</borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7">'+[xf(0,0,'left'),xf(1,2,'center'),xf(0,0,'center'),xf(2,0,'right',164),xf(3,0,'center'),xf(3,3,'center'),xf(2,0,'center')].join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
 function buildQuotationWorkbook(data) {
   const xml=value=>e(String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
   const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -610,7 +680,7 @@ function buildQuotationWorkbook(data) {
     '_rels/.rels':relationships([[1,'officeDocument','xl/workbook.xml']]),
     'xl/_rels/workbook.xml.rels':relationships([[1,'worksheet','worksheets/sheet1.xml'],[2,'styles','styles.xml']]),
     'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr showObjects="all"/><sheets><sheet name="'+xml(data.sheetName||'Quotation')+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
-    'xl/styles.xml':data.template==='rfq'?rfqExcelStyles(ns):data.template==='dpw'
+    'xl/styles.xml':data.template==='rahati-reference'?rahatiReferenceExcelStyles(ns):data.template==='rfq'?rfqExcelStyles(ns):data.template==='dpw'
       ?'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="9"/><name val="Tahoma"/></font><font><b/><sz val="9"/><name val="Tahoma"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="4" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :data.template==='rahati'?'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Tahoma"/></font><font><b/><color rgb="FF08294B"/><sz val="10"/><name val="Tahoma"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC9E3ED"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDFEEF2"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF91AEBB"/></left><right style="thin"><color rgb="FF91AEBB"/></right><top style="thin"><color rgb="FF91AEBB"/></top><bottom style="thin"><color rgb="FF91AEBB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173A63"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
@@ -659,17 +729,17 @@ function buildQuotationWorkbook(data) {
     const height=data.rowHeights?.[row]??(pictureRows.has(i)?58:Math.min(180,Math.max(18,...line.map((v,j)=>15*Math.ceil(String(v).length/(width[j]||17))))));
     return '<row r="'+row+'" ht="'+height+'" customHeight="1">'+line.map((value,j)=>{
       const ref=String.fromCharCode(65+j)+row;
-      const style=(data.template==='dpw'||data.template==='rfq')?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
+      const style=(['dpw','rfq','rahati-reference'].includes(data.template))?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
       if(typeof value==='number')return '<c r="'+ref+'" s="'+style+'"><v>'+value+'</v></c>';
       return '<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+xml(value)+'</t></is></c>';
     }).join('')+'</row>';
   }).join('');
-  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+(data.template==='rfq'?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')+'<dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
+  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+(['rfq','rahati-reference'].includes(data.template)?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')+'<dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
     width.map((n,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+n+'" customWidth="1"/>').join('')+
     '</cols><sheetData>'+sheetRows+'</sheetData>'+
     (data.merged?.length?'<mergeCells count="'+data.merged.length+'">'+data.merged.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>':'')+
     '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'+
-    (['dpw','rfq'].includes(data.template)?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
+    (['dpw','rfq','rahati-reference'].includes(data.template)?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
     (data.breaks?.length?'<rowBreaks count="'+data.breaks.length+'" manualBreakCount="'+data.breaks.length+'">'+data.breaks.map(id=>'<brk id="'+id+'" max="16383" man="1"/>').join('')+'</rowBreaks>':'')+
     (drawings.length?'<drawing r:id="rId1"/>':'')+'</worksheet>';
   return quotationZip(parts);
@@ -680,8 +750,8 @@ function downloadExcelFile(data,filename) {
   const link=document.createElement('a');
   link.href=url;
   link.download=filename.replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-')+'.xlsx';
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 
 
@@ -705,9 +775,14 @@ function rahatiQuotationFields(c,reference,template) {
     ...c.rahatiQuotationDetails?.[template],reference
   };
 }
-function downloadQuotationExcel(dialog,filename,c,tenant) {
-  const data=c?dpwQuotationWorkbookData(c,tenant):quoteWorkbookData(dialog.querySelector('.rahati-sheet,.quote-sheet'));
-  downloadExcelFile(data,filename);
+async function downloadQuotationExcel(dialog,filename,c,tenant) {
+  const control=dialog.querySelector('.excel');if(control)control.disabled=true;
+  try{
+    const sheet=dialog.querySelector('.rahati-sheet,.quote-sheet');
+    const data=c?dpwQuotationWorkbookData(c,tenant):sheet?.classList.contains('rahati-sheet')?await rahatiWorkbookData(sheet):quoteWorkbookData(sheet);
+    downloadExcelFile(data,filename);
+  }catch(error){alert('Excel download failed: '+error.message);}
+  finally{if(control)control.disabled=false;}
 }
 function quotationSummaryData(c,reviewedBid) {
   const awarded=c.bids[c.awardedBid];
