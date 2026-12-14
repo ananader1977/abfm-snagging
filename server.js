@@ -122,6 +122,18 @@ async function workflowEmails(previousState,nextState){
       const addresses=[...new Set(String(settings.operationsEmail||'').split(',').map(address=>address.trim().toLowerCase()).filter(Boolean))];
       for(const to of addresses.length?addresses:[''])queued.push({event:'boq-approval-requested',to,subject:'BOQ change awaiting Operations approval · '+id,body,reference:id});
     }
+    const newBids=(record.bids||[]).slice(old?.bids?.length||0);
+    for(const bid of newBids){
+      if(bid.supplier!=='Rahati Bayti'||!bid.contractorRemarks?.some(Boolean))continue;
+      const id=cleanHeader(record.id);
+      const base=(process.env.APP_BASE_URL||'https://abfm-snagging.onrender.com').replace(/\/$/,'');
+      const remarks=bid.contractorRemarks.flatMap((remark,i)=>remark?['Item '+(i+1)+' · '+(record.snags[i]?.ref||'')+': '+remark]:[]);
+      const body=['Rahati Bayti submitted a quotation with contractor remarks. Please review the remarks and any proposed scope changes before approval.',
+        'Case: '+id,'Site: '+(record.site||''),'Quotation: '+bid.reference,
+        ...remarks,'Review in Operations: '+base+'/operations#case='+encodeURIComponent(record.id)].join('\n');
+      const addresses=[...new Set(String(settings.operationsEmail||'').split(',').map(address=>address.trim().toLowerCase()).filter(Boolean))];
+      for(const to of addresses.length?addresses:[''])queued.push({event:'contractor-remarks-submitted',to,subject:'Rahati quotation — contractor remarks · '+id,body,reference:id});
+    }
     let event=null,recipients=[];
     if(!old&&record.step===0){
       event='snagging-created';recipients=settings.engineerEmails;
@@ -331,8 +343,7 @@ async function stateApi(req,res,pathname,session){
     const records=assignedRecords(state,identity).map(record=>({
       ...record,...(record.stage==='quotation'?{targetBudget:supplierNoticeTarget(state.cases.find(c=>c.id===record.id))}:{})
     }));
-    const correctionCatalog=records.some(r=>r.canCorrectBoq)?(state.catalog||[]).filter(l=>Number.isFinite(l.budget)&&Number.isFinite(l.rate)).map(l=>({ref:l.ref,description:l.description,unit:l.unit,budget:l.budget})):[];
-    return respondJson(res,200,{revision,records,correctionCatalog});
+    return respondJson(res,200,{revision,records});
   }
   const deleteCasesWrite=pathname==='/api/delete-cases'&&req.method==='PUT';
   if(deleteCasesWrite&&identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can delete cases.'});

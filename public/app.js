@@ -1407,6 +1407,11 @@ function boqCorrectionReview(c){
   const pending=p?.status==='pending'?'<div class="boq-correction-card"><strong>Pending Rahati BOQ correction</strong><p class="boq-excluded">'+e(p.original.ref+' · '+p.original.description+' · '+p.original.qty+' '+p.original.unit)+'</p><p><strong>Proposed:</strong> '+e(p.replacement.ref+' · '+p.replacement.description+' · '+p.qty+' '+p.replacement.unit)+'</p><p>Approved vendor budget: '+money(p.replacement.budget)+' · Actual proposed rate: '+money(p.actualRate)+' · ABFM selling rate: '+money(p.replacement.rate)+'</p><p>'+e(p.reason)+'</p>'+([3,4].includes(c.step)&&!c.bids.length&&!c.award?'<form id="boqCorrectionReview"><label>Decision<select name="decision"><option value="approve">Approve replacement</option><option value="reject">Reject replacement</option></select></label>'+optionalField('reason','Review remarks (optional)')+'<button type="submit">Record BOQ correction decision</button></form>':'')+'</div>':'';
   return pending||history?'<section><h2>BOQ corrections</h2>'+pending+history+'</section>':'';
 }
+function contractorRemarksReview(c){
+  const bid=c.bids[c.awardedBid]||c.bids.filter(b=>b.supplier==='Rahati Bayti').at(-1);
+  if(!bid?.contractorRemarks?.some(Boolean))return '';
+  return '<section><h3>Contractor remarks · '+e(bid.reference)+'</h3>'+bid.contractorRemarks.map((remark,i)=>remark?'<p class="contractor-remark"><strong>'+e(c.snags[i]?.ref||'Item '+(i+1))+':</strong> '+e(remark)+'</p>':'').join('')+'</section>';
+}
 function receivedQuoteDetails(c,bid){
   const price=value=>Number.isFinite(value)?money(value):'—';
   const hasCustomScope=c.snags.some(isNonBoq);
@@ -1427,7 +1432,7 @@ function receivedQuoteDetails(c,bid){
     const evidence=photo(snag.before,'Before')+photo(snag.after,'After');
     const scope='<strong>'+e(snag.ref||'Custom scope')+'</strong>'+
       (nonBoq?' <span class="nonboq-badge">NON-BOQ</span>':'')+'<br>'+e(snag.description)+
-      (snag.notes?'<br>'+e(snag.notes):'')+(evidence?'<details><summary>Photos</summary>'+evidence+'</details>':'');
+      (snag.notes?'<br>'+e(snag.notes):'')+(bid?.contractorRemarks?.[index]?'<p class="contractor-remark"><strong>Contractor remarks:</strong> '+e(bid.contractorRemarks[index])+'</p>':'')+(evidence?'<details><summary>Photos</summary>'+evidence+'</details>':'');
     const rate=bid?.rates?.[index];
     const supplierRate=Number.isFinite(rate)&&bid.supplier==='Rahati Bayti'&&changedRate(snag,rate)
       ?'<strong class="error">'+price(rate)+' · Changed</strong>':price(rate);
@@ -1620,7 +1625,7 @@ function render() {
     (cafmTasks.length?'<p class="meta">CAFM '+cafmTasks.map(e).join(' / ')+'</p>':'')+
     '<ol class="steps">'+steps.map((s,i)=>'<li data-stage="'+e(s)+'" '+(i===c.step?'aria-current="step"':'')+'>'+s+'</li>').join('')+'</ol>'+
     (c.noWork?'<p>No reinstatement required.</p>':'')+'<p class="error" id="error" role="alert"></p>'+
-    (earlyInspection?'<h2>Inspection</h2>':'') +panel+boqCorrectionReview(c)+
+    (earlyInspection?'<h2>Inspection</h2>':'') +panel+boqCorrectionReview(c)+(c.step!==4?contractorRemarksReview(c):'')+
     (earlyInspection?'<h3>Snag items</h3>':'')+
     (c.snags.length&&c.step!==3&&c.step!==4&&c.step!==9?caseRows([...(earlyInspection?['Snag No.']:[]),'Line type','Reference','Scope','Qty','Evidence','Verification',...(c.step===1||c.step===2?['Actions']:[])],c.snags.map((s,i)=>[...(earlyInspection?[i+1]:[]),isNonBoq(s)?'<strong class="nonboq-badge">NON-BOQ CUSTOM SCOPE</strong>':'BOQ',e(s.ref),e(s.description)+'<br>'+e(s.notes)+(s.source==='Non-BOQ'?(!Number.isFinite(s.rate)?'<br><span class="meta">ABFM selling price can be entered before quotation approval.</span>':''):(!Number.isFinite(s.rate)||!Number.isFinite(s.budget)?'<br><strong class="error">BOQ pricing needs review before RFQ</strong>':'')),s.qty+' '+e(s.unit),photo(s.before,'Before')+photo(s.after,'After'),e(s.result||'Pending'),...(c.step===1?['<div class="assigned-snag-actions">'+button('editAssignedSnag'+i,'Edit')+button('deleteAssignedSnag'+i,'Delete')+'</div>']:c.step===2?[confirmedSnagRowEditor(s,i)]:[])])):(earlyInspection?'<p class="meta">No snag items recorded.</p>':''))+
     pricing+

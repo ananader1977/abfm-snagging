@@ -659,3 +659,5 @@ body.operations-page .admin-tools[hidden]{display:none!important}
   box-shadow: 0 2px 8px #0003;
   pointer-events: none;
 }
+
+.contractor-remarks-field{margin-top:8px;color:#a0221b;font-weight:600;min-width:0}.contractor-remarks-field textarea{color:#a0221b;border-color:#d6a4a0;font-weight:400;min-width:0;max-width:100%}.contractor-remark{color:#a0221b;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}.contractor-remark strong{color:inherit}
