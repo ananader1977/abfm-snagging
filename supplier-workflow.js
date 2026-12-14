@@ -73,7 +73,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     const suppliedCustomerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
     const customerRates=c.snags.map((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      return nonBoq?suppliedCustomerRates[index]??null:line.rate;
+      return nonBoq?suppliedCustomerRates[index]??null:rates[index];
     });
     if(suppliedCustomerRates.length!==c.snags.length||c.snags.some((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'),rate=customerRates[index];
@@ -83,7 +83,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     }
     const clientRates=c.snags.map((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      return nonBoq?customerRates[index]:line.rate;
+      return nonBoq?customerRates[index]:rates[index];
     });
     const manualAttachment=quotationAttachment(body.manualAttachment);
     if(user.supplier==='Rahati Bayti'&&!manualAttachment)throw new StorageError(400,'Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');

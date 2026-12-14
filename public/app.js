@@ -320,6 +320,7 @@ const validSellRate = (snag, vendorRate) => Number.isFinite(snag.rate) && Number
 function boqLines(c) {
   return c.snags.map((snag,index)=>({snag,index})).filter(({snag})=>snag.source!=='Non-BOQ'&&!String(snag.ref||'').startsWith('NBOQ-'));
 }
+function rahatiClientRates(lines,actual,proposed){return lines.map((line,i)=>isNonBoq(line)?(proposed[i]??null):actual[i]);}
 function customerPrice(bid,index) {const rate=bid?.customerRates?.[index];return Number.isFinite(rate)?rate:null;}
 function isNonBoq(snag){return snag.source==='Non-BOQ'||String(snag.ref||'').startsWith('NBOQ-');}
 function budgetUplift(c,bid) {
@@ -342,7 +343,7 @@ function suggestedClientPrice(actual) {
 function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
   let actual=0, selling=0;
   for(const [i,line] of c.snags.entries()){
-    const price=isNonBoq(line)?customerRates[i]:line.rate;
+    const price=isNonBoq(line)?customerRates[i]:rates[i];
     if(!Number.isFinite(price)||!Number.isFinite(rates[i]))return {text:'Enter all actual costs and client prices to check the 21% target.',over:false};
     actual+=cents(amount(rates[i],line.qty));
     selling+=cents(amount(price,line.qty));
@@ -828,7 +829,7 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     const rate=money(rates[i]),lineTotal=money(amount(rates[i],line.qty));
     const customerRate=Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
     const customerTotal=Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
-    if(clientView||actualView)return [String(i+1),description+'<br><strong>'+e(isNonBoq(line)?'('+line.ref+')':'(BOQ Item #: '+boqSerial(line,i)+')')+'</strong>',line.before?'<img class="rahati-quote-photo" src="'+e(line.before)+'" alt="Inspection photo">':'',e(line.unit),e(line.qty),rate,lineTotal];
+    if(clientView||actualView)return [String(i+1),description+'<br><strong>'+e(line.ref||'—')+'</strong>',line.before?'<img class="rahati-quote-photo" src="'+e(line.before)+'" alt="Inspection photo">':'',e(line.unit),e(line.qty),rate,lineTotal];
     return [boqSerial(line,i),description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal,customerRate,customerTotal];
   });
   const generalInfo=rows(['Requester Name','Quotation Request Date','Project Details','Warranty Obligation'],
@@ -908,10 +909,7 @@ function showRecordedRahatiQuotation(c,bid,view='actual') {
   const rates=Array.isArray(bid.rates)?bid.rates:[];
   const customerRates=Array.isArray(bid.customerRates)?bid.customerRates:[];
   if(rates.length!==c.snags.length)return;
-  const finalCustomerRates=c.snags.map((snag,index)=>{
-    if(Number.isFinite(customerRates[index]))return customerRates[index];
-    return !isNonBoq(snag)?snag.rate:null;
-  });
+  const finalCustomerRates=rahatiClientRates(c.snags,rates,customerRates);
   const dialog=document.createElement('dialog');
   dialog.className='rahati-quotation-dialog';
   const render=()=>{
@@ -951,7 +949,7 @@ function showRahatiQuotation(c,bidForm) {
   let reference=String(formData.get('reference')||'').trim();
   const template=formData.get('rahatiTemplate')==='standard'?'standard':'detailed';
   const rates=c.snags.map((_,i)=>readRate(formData.get('rate'+i)));
-  const customerRates=c.snags.map((snag,i)=>isNonBoq(snag)?readRate(formData.get('customerRate'+i)):snag.rate);
+  const customerRates=rahatiClientRates(c.snags,rates,c.snags.map((snag,i)=>isNonBoq(snag)?readRate(formData.get('customerRate'+i)):null));
   if(!reference || rates.some(rate=>rate===null)||customerRates.some(rate=>rate===null)){
     $('error').textContent='Enter a quotation reference, actual cost and client price for every line.';
     return;
@@ -1378,7 +1376,7 @@ function report(c,type,selectedRahatiBid) {
   const rahatiPreview=type==='Rahati Client Preview';
   const rahatiBid=rahatiPreview?(selectedRahatiBid||c.bids.findLast(item=>item.supplier==='Rahati Bayti')):null;
   const clientPreview=rahatiBid?{...c,rahatiQuotationDetails:{...c.rahatiQuotationDetails,...(rahatiBid.details||{})}}:null;
-  const clientPreviewRates=rahatiBid?c.snags.map((snag,index)=>isNonBoq(snag)?customerPrice(rahatiBid,index):snag.rate):[];
+  const clientPreviewRates=rahatiBid?rahatiClientRates(c.snags,rahatiBid.rates||[],rahatiBid.customerRates||[]):[];
   const wcr=type.includes('WCR');
   if (quote && !quotationAllowed(c,c.bids[c.awardedBid])) {
     $('error').textContent=priceGateMessage;
