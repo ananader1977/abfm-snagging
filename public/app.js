@@ -746,14 +746,14 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
   const completion=e(details.completionDays||'________');
   const deadline=e(c.rfq?.deadline||'as stated in the RFQ');
   const lineHeadings=clientView||actualView
-    ?['BOQ S.N.','ITEM DESCRIPTION','Photos','Qntty','UNIT','Unit Rate','Amount']
+    ?['SN','ITEM DESCRIPTION','Photos','UNIT','Qntty','Unit Rate','Amount']
      :['BOQ S.N.','ITEM DESCRIPTION','Photos','Qntty','UNIT','Actual Cost / Unit','Actual Cost','Client Unit Rate','Client Amount'];
   const items=c.snags.map((line,i)=>{
     const description=e(line.description);
     const rate=money(rates[i]),lineTotal=money(amount(rates[i],line.qty));
     const customerRate=Number.isFinite(customerRates[i])?money(customerRates[i]):'–';
     const customerTotal=Number.isFinite(customerRates[i])?money(amount(customerRates[i],line.qty)):'–';
-    if(clientView||actualView)return [boqSerial(line,i),description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal];
+    if(clientView||actualView)return [String(i+1),description+'<br><strong>'+e(isNonBoq(line)?'('+line.ref+')':'(BOQ Item #: '+boqSerial(line,i)+')')+'</strong>',line.before?'<img class="rahati-quote-photo" src="'+e(line.before)+'" alt="Inspection photo">':'',e(line.unit),e(line.qty),rate,lineTotal];
     return [boqSerial(line,i),description,photo(line.before,'Before'),e(line.qty),e(line.unit),rate,lineTotal,customerRate,customerTotal];
   });
   const generalInfo=rows(['Requester Name','Quotation Request Date','Project Details','Warranty Obligation'],
@@ -784,15 +784,15 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
     '8- Execution & Delivery of Any Listed Item above is Subject to Suppliers & Local Market Availability.'
   ].join('\n');
   return '<section class="rahati-sheet rahati-detailed '+(clientView?'rahati-client-price':actualView?'rahati-actual-cost':'rahati-comparison')+'">'+
-    '<div class="rahati-heading"><img src="'+e(logo)+'" alt="Rahati Bayti Technical Services"><div><h2 id="rahati-quote-title">QUOTATION</h2><div lang="ar" dir="rtl">عرض أسعار</div></div><div class="rahati-company-details"><strong>Rahati Bayti - LLC</strong><span lang="ar" dir="rtl">راحتـــي بيتــــي ش.ذ.م.م</span><span>TRN: 104661333500003</span><span>www.bayti-rahati.com</span><span>br-d@bayti-rahati.com</span><span>+971 52 521 9905</span><span>+971 50 911 5350</span></div></div>'+
-    '<div class="rahati-quote-top"><div><strong>No.:</strong> '+e(details.reference)+' <b lang="ar" dir="rtl">رقم:</b><br><strong>To.:</strong> '+e(details.recipient)+' <b lang="ar" dir="rtl">حضرة:</b></div><div><strong>Date:</strong> '+e(date)+' <b lang="ar" dir="rtl">التاريخ:</b><br><strong>Address:</strong> '+e(details.address)+' <b lang="ar" dir="rtl">العنوان:</b><br><strong>Tel.:</strong> '+e(details.phone)+' <b lang="ar" dir="rtl">هاتف:</b></div></div>'+
-    '<div class="rahati-meta">'+meta('Quotation For:',details.subject,'عرض لزوم')+'</div>'+
-    '<div class="rahati-rfq"><img src="'+e(abfmLogo)+'" alt="Al Bonian FM"><div><strong>Request For Quotation (RFQ)</strong><br>Procurement and Logistics Department</div></div>'+
+    '<div class="rahati-reference-header"><div class="rahati-letterhead"><div class="rahati-logo-block"><img src="'+e(logo)+'" alt="Rahati Bayti Technical Services"><span>www.bayti-rahati.com</span><span>br-d@bayti-rahati.com</span></div><strong class="rahati-trn">TRN: 104661333500003</strong><div class="rahati-company-details"><strong>Rahati Bayti - LLC</strong><span lang="ar" dir="rtl">راحتـــي بيتــــي ش.ذ.م.م</span><span>+971 52 521 9905</span><span>+971 50 911 5350</span></div></div>'+
+    '<div class="rahati-reference-meta"><div class="rahati-reference-title"><strong>QUOTATION</strong><b lang="ar" dir="rtl">عــــرض أسعـــار</b></div><div class="rahati-reference-number"><strong>No. '+e(details.reference)+'</strong><strong>Date: '+e(date)+'</strong></div>'+
+    meta('To.:',details.recipient,'حضرة:')+meta('Address:',details.address,'العنوان:')+meta('Tel.:',details.phone,'هاتف:')+meta('Quotation For:',details.subject,'عرض لزوم:')+'</div>'+
+    '<div class="rahati-rfq"><img src="'+e(abfmLogo)+'" alt="Al Bonian FM"><div><strong>Request For Quotation (RFQ)</strong><br>Procurement and Logistics Department</div></div></div>'+
     '<h3 class="rahati-general-heading">General Information</h3>'+generalInfo+
     '<p class="rahati-scope-summary"><strong>Project Scope Summary:</strong> '+scopeSummary+'</p>'+
     '<h3 class="rahati-tech-heading">Technical Qualification Sheet</h3>'+technical+
-    '<div class="rahati-items">'+itemTable+'</div>'+
-    '<div class="rahati-offer-terms"><p>This Offer is Valid for <strong>'+validity+'</strong> days FROM RECEIPT OF P.O. &amp; Permit</p>'+
+    itemTable+
+    '<div class="rahati-offer-terms"><p>This Offer is Valid for <strong>'+validity+'</strong> Days Only</p>'+
     '<p>Delivery period: <strong>'+delivery+'</strong> Days FROM RECEIPT OF P.O. &amp; Permit</p>'+
     '<p>Completion: <strong>'+completion+'</strong> Days from Permit and Advance Payment</p>'+
     '<p class="rahati-advance-note">NO WORKS SHALL COMMENCE PRIOR TO RECEIPT OF ADVANCE PAYMENT</p></div>'+

@@ -661,3 +661,68 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 }
 
 .contractor-remarks-field{margin-top:8px;color:#a0221b;font-weight:600;min-width:0}.contractor-remarks-field textarea{color:#a0221b;border-color:#d6a4a0;font-weight:400;min-width:0;max-width:100%}.contractor-remark{color:#a0221b;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}.contractor-remark strong{color:inherit}
+
+/* Reference quotation RB-QR-26-10149: shared actual/client document style. */
+.rahati-sheet{font-family:Arial,Helvetica,sans-serif;color:#111;background:#fff;line-height:1.25}
+.rahati-reference-header{margin:0 0 3px}
+.rahati-letterhead{border:1.4px solid #111;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:end;gap:4px;padding:3px 8px;color:#17275d}
+.rahati-logo-block{display:flex;flex-direction:column;align-items:flex-start;font-size:9px;font-weight:700;line-height:1.1}
+.rahati-logo-block img{width:140px;max-width:100%;height:30px;object-fit:contain;object-position:left center}
+.rahati-trn{text-align:center;color:#111;font-size:10px}
+.rahati-letterhead .rahati-company-details{display:flex;flex-direction:column;align-items:flex-end;text-align:right;font-size:9px;font-weight:700;line-height:1.1}
+.rahati-letterhead .rahati-company-details strong{color:#17275d;font-size:11px}
+.rahati-reference-meta{border:1.4px solid #111;border-top:0;font-size:10px}
+.rahati-reference-meta>div{display:grid;grid-template-columns:15% 70% 15%;align-items:center;text-align:center;min-width:0;padding:1px 5px}
+.rahati-reference-meta>div>strong:first-child{text-align:left}.rahati-reference-meta>div>b:last-child{text-align:right}
+.rahati-reference-meta>div:nth-child(odd){background:#f0f0f0}
+.rahati-reference-meta .rahati-reference-title{display:flex;flex-direction:column;background:#fff;letter-spacing:3px;line-height:1.1;font-size:13px;padding:3px}
+.rahati-reference-meta .rahati-reference-title strong{text-align:center!important}
+.rahati-reference-meta .rahati-reference-title b{letter-spacing:0;font-size:10px}
+.rahati-reference-meta .rahati-reference-number{display:flex;justify-content:space-between;background:#fff;padding:0 8px}
+.rahati-reference-meta>div:last-child{font-weight:700;background:#e6e6e6}
+.rahati-sheet .rahati-rfq{margin:0;border:1.4px solid #111;border-top:0;padding:2px 4px;line-height:1.05;font-size:10px}
+.rahati-sheet .rahati-rfq img{width:100px;height:26px;object-fit:contain;object-position:left}
+.rahati-sheet .rahati-rfq div{color:#111}.rahati-sheet .rahati-rfq strong{font-size:12px}
+.rahati-sheet table{margin:0;border-collapse:collapse}
+.rahati-sheet :is(th,td){border:1px solid #111;padding:3px;vertical-align:middle;color:#111}
+.rahati-sheet thead th{background:#355b8c;color:white;font-size:inherit;text-align:center;font-weight:bold}
+.rahati-sheet h3{font-size:11px;line-height:1.15;margin:0;padding:2px 4px}
+.rahati-sheet .rahati-tech-heading{text-align:center}
+.rahati-sheet .rahati-scope-summary{margin:0;padding:2px 4px}
+.rahati-sheet .rahati-technical-grid td{font-family:Georgia,'Times New Roman',serif;font-size:.9em}
+.rahati-sheet .rahati-response-highlight{background:transparent;padding:0;font-style:italic;font-weight:400}
+.rahati-sheet .rahati-technical-grid tbody tr:nth-child(2) .rahati-response-highlight{background:#ffff00}
+.rahati-sheet .rahati-items{margin-top:4px}
+.rahati-sheet:is(.rahati-actual-cost,.rahati-client-price) .rahati-items th:nth-child(1){width:5%}
+.rahati-sheet:is(.rahati-actual-cost,.rahati-client-price) .rahati-items th:nth-child(2){width:31%}
+.rahati-sheet:is(.rahati-actual-cost,.rahati-client-price) .rahati-items th:nth-child(3){width:20%}
+.rahati-sheet:is(.rahati-actual-cost,.rahati-client-price) .rahati-items th:nth-child(4){width:6%}
+.rahati-sheet:is(.rahati-actual-cost,.rahati-client-price) .rahati-items th:nth-child(5){width:7%}
+.rahati-sheet:is(.rahati-actual-cost,.rahati-client-price) .rahati-items th:nth-child(6){width:15%}
+.rahati-sheet:is(.rahati-actual-cost,.rahati-client-price) .rahati-items th:nth-child(7){width:16%}
+.rahati-sheet .rahati-items td:not(:nth-child(2)){text-align:center}
+.rahati-sheet .rahati-items td:nth-last-child(-n+2){font-family:Georgia,'Times New Roman',serif;font-weight:bold;font-style:italic}
+.rahati-quote-photo{width:100%;height:64px;object-fit:contain;display:block}
+.rahati-sheet .rahati-offer-terms{border:1px solid #111;margin:2px 0 0;font-family:Georgia,'Times New Roman',serif;font-style:italic}
+.rahati-sheet .rahati-offer-terms p{margin:0;padding:1px 3px;border-bottom:1px solid #111}
+.rahati-sheet .rahati-offer-terms p:last-child{border:0}
+.rahati-sheet .rahati-totals{width:100%;margin:0 0 3px;font-style:italic}
+.rahati-sheet .rahati-totals th{text-align:right;background:#eee;width:82%}
+.rahati-sheet .rahati-totals td{background:white;color:#111;font-weight:bold;white-space:nowrap}
+.rahati-sheet .rahati-totals tr:last-child{background:#eee;color:#111}
+.rahati-sheet .rahati-notes-heading{background:#eee!important;color:#111!important}
+.rahati-sheet .rahati-general-notes{font-style:italic;padding:3px}
+.rahati-sheet .rahati-payment-grid{grid-template-columns:17% 53% 30%;margin-top:2px}
+.rahati-sheet .rahati-payment-grid section{padding:3px;min-height:48px}
+.rahati-sheet .rahati-payment-grid p{margin:2px 0}
+@page rahati-reference{size:A4 portrait;margin:8mm 8mm 10mm}
+@media print{
+ dialog.rahati-quotation-dialog[open]{page:rahati-reference;width:100%;max-width:none;max-height:none;overflow:visible;padding:0}
+ .rahati-sheet{font-size:8pt!important;line-height:1.15;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ .rahati-sheet .wide{overflow:visible!important}
+ .rahati-sheet table{width:100%;min-width:0!important}
+ .rahati-sheet thead{display:table-header-group}
+ .rahati-sheet tr,.rahati-reference-header,.rahati-offer-terms,.rahati-totals,.rahati-payment-grid{break-inside:avoid}
+ .rahati-quote-photo{height:20mm;max-height:20mm}
+ .rahati-sheet .rahati-payment-grid{grid-template-columns:17% 53% 30%}
+}
