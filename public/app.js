@@ -2059,18 +2059,31 @@ if(operationsAccountForm)operationsAccountForm.onsubmit=async event=>{
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
 };
+function showAdminWorkspace(financial){
+ const page=$('financialWorkspace'),casesPage=$('caseWorkspace');if(!page||!casesPage)return;
+ page.hidden=!financial;casesPage.hidden=financial;document.body.classList.toggle('financial-active',financial);
+ for(const [id,active] of [['financialSummary',financial],['caseWorkspaceTab',!financial]]){const tab=$(id);tab.classList.toggle('secondary',!active);if(active)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');}
+}
+function financialStageChart(records){
+ const groups=steps.slice(4).map((label,i)=>{const rows=records.filter(r=>r.step===i+4);return {label,actual:rows.reduce((s,r)=>s+r.actual,0),client:rows.reduce((s,r)=>s+r.client,0),count:rows.length};}).filter(r=>r.count);
+ if(!groups.length)return '<section class="financial-chart"><h3>Quotation value by workflow stage</h3><p class="meta">No priced current quotations match the filters.</p></section>';
+ const max=Math.max(1,...groups.flatMap(r=>[r.actual,r.client]));
+ const bar=(value,type,label)=>'<div class="financial-chart-series"><div class="financial-bar-track"><div class="financial-bar '+type+'" style="width:'+Math.max(0,value/max*100).toFixed(4)+'%"></div></div><span aria-label="'+label+' '+e(money(value))+'">'+e(money(value))+'</span></div>';
+ return '<section class="financial-chart" aria-label="Actual and client quotation value by workflow stage"><h3>Quotation value by workflow stage</h3><p class="meta">Current priced quotations only · AED excluding VAT</p><div class="financial-chart-legend"><span><i class="actual"></i>Actual Rahati</span><span><i class="client"></i>Client Rahati</span></div>'+groups.map(r=>'<div class="financial-chart-row"><div class="financial-chart-label">'+e(r.label)+' <small>'+r.count+' case(s)</small></div><div>'+bar(r.actual,'actual','Actual')+bar(r.client,'client','Client')+'</div></div>').join('')+'</section>';
+}
 async function openFinancialSummary(){
- if(operationsMode||!$('financialSummary'))return;
- const control=$('financialSummary');control.disabled=true;
+ if(operationsMode||!$('financialSummary')||!$('financialWorkspace'))return;
+ if(formEdited&&!window.confirm('You have unsaved case edits. Open the financial report without saving them?'))return;
+ const control=$('financialSummary'),page=$('financialWorkspace');control.disabled=true;showAdminWorkspace(true);page.innerHTML='<p role="status">Loading financial records…</p>';
  try{
   const response=await fetch('/api/financial-summary',{cache:'no-store'}),result=await response.json();
   if(!response.ok)throw Error(result.error||'Unable to load financial summary.');
-  const records=result.rows,dialog=document.createElement('dialog');dialog.className='financial-dialog';
+  const records=result.rows,dialog=page;
   const headings=['Tenant name','Building name','Property / unit','Case ID','Quotation reference','Stage','Quotation status','Actual Rahati (AED)','Client Rahati (AED)','Profit (AED)','Margin %'];
   const display=(v)=>v==null?'—':money(v);
   const values=r=>[r.tenantName,r.building,r.site,r.caseId,r.reference+' · v'+r.version,steps[r.step]||'',r.current?'Current':'Other revision',r.actual,r.client,r.profit,r.margin];
   const logo=globalThis.brand?.abfm||'';
-  dialog.innerHTML='<section class="financial-sheet"><div class="financial-heading"><img alt="Al Bonian FM" src="'+e(logo)+'"><div><h2>Quotation financial summary</h2><p>Confidential · Admin only · Quote Received onwards · AED excluding VAT</p></div></div><div id="financialReportBody"></div></section><div class="financial-controls"><label>Search<input id="financialSearch" type="search" placeholder="Tenant, building, property, reference"></label><label>Quotation selection<select id="financialScope"><option value="all">All submissions</option><option value="current">Current quotations only</option></select></label><button class="financial-excel">Download Excel</button><button class="financial-pdf">Print / Save PDF</button><button class="dismiss secondary">Close</button><p class="error" id="financialError"></p></div>';
+  dialog.innerHTML='<section class="financial-sheet"><div class="financial-heading"><img alt="Al Bonian FM" src="'+e(logo)+'"><div><h2>Quotation financial summary</h2><p>Confidential · Admin only · Quote Received onwards · AED excluding VAT</p></div></div><div class="financial-controls"><label>Search<input id="financialSearch" type="search" placeholder="Tenant, building, property, reference"></label><label>Quotation selection<select id="financialScope"><option value="all">All submissions</option><option value="current">Current quotations only</option></select></label><button class="financial-excel">Download Excel</button><button class="financial-pdf">Print / Save PDF</button><button class="financial-refresh secondary">Refresh report</button><p class="error" id="financialError" role="alert"></p></div><div id="financialReportBody"></div></section>';
   let visible=[],totals={};
   function renderFinancial(){
     const q=dialog.querySelector('#financialSearch').value.trim().toLowerCase(),currentOnly=dialog.querySelector('#financialScope').value==='current';
@@ -2081,6 +2094,7 @@ async function openFinancialSummary(){
     const pct=v=>v==null?'—':(v*100).toFixed(2)+'%';
     dialog.querySelector('#financialReportBody').innerHTML='<p class="financial-note">Scope: Quote Received through Closed; drafts and earlier stages excluded. Portfolio totals: current quotation per case only (awarded quotation, otherwise latest Rahati submission). '+totals.valid+' priced cases; '+totals.missing+' incomplete cases excluded. '+visible.length+' submissions shown. Profit = client less actual; margin = profit / client. Historical revisions with incompatible scope are marked unavailable.</p>'+
       '<div class="financial-kpis">'+[['Actual Rahati',display(totals.actual)],['Client Rahati',display(totals.client)],['Profit',display(totals.profit)],['Margin',pct(totals.margin)]].map(([label,value])=>'<div><span>'+label+'</span><strong>'+value+'</strong></div>').join('')+'</div>'+
+      financialStageChart(valid)+
       '<div class="wide"><table class="financial-table"><thead><tr>'+headings.map(h=>'<th>'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+visible.map(r=>'<tr>'+values(r).map((v,i)=>'<td class="'+(i>=7?'financial-number':'')+(i>=9&&v<0?' error':'')+'">'+e(i===10?pct(v):i>=7?display(v):v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   }
   dialog.querySelector('#financialSearch').oninput=renderFinancial;dialog.querySelector('#financialScope').onchange=renderFinancial;
@@ -2096,10 +2110,11 @@ async function openFinancialSummary(){
       downloadExcelFile(data,'ABFM-Quotation-Financial-Summary');
     }catch(error){dialog.querySelector('#financialError').textContent=error.message;}
   };
-  dialog.querySelector('.dismiss').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);renderFinancial();dialog.showModal();
- }catch(error){alert(error.message);}finally{control.disabled=false;}
+  dialog.querySelector('.financial-refresh').onclick=openFinancialSummary;renderFinancial();
+ }catch(error){page.innerHTML='<p class="error" role="alert">'+e(error.message)+'</p><button id="retryFinancial" type="button">Retry</button>';$('retryFinancial').onclick=openFinancialSummary;}finally{control.disabled=false;}
 }
 if($('financialSummary')&&!operationsMode)$('financialSummary').onclick=openFinancialSummary;
+if($('caseWorkspaceTab'))$('caseWorkspaceTab').onclick=()=>showAdminWorkspace(false);
 
 const installApp=$('installApp');
 if(installApp){

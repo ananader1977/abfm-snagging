@@ -734,3 +734,23 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 @media(max-width:650px){.financial-kpis{grid-template-columns:1fr 1fr}.financial-controls label{width:100%}}
 @page financial-summary{size:A4 landscape;margin:9mm}
 @media print{dialog.financial-dialog[open]{page:financial-summary;max-width:none;max-height:none;width:100%;padding:0;margin:0;overflow:visible}.financial-controls{display:none!important}.financial-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact}.financial-table{min-width:0;width:100%;font-size:8pt}.financial-table td,.financial-table th{padding:3px}.financial-table thead{display:table-header-group}.financial-table tr,.financial-kpis{break-inside:avoid}.financial-kpis strong{font-size:12pt}.financial-sheet .wide{overflow:visible}}
+
+/* In-page Admin financial workspace */
+.admin-workspace-nav{display:flex;gap:10px;width:min(1500px,96%);margin:16px auto 0;align-items:center;flex-wrap:wrap}
+.admin-workspace-nav button{min-height:42px;font-weight:600}
+#caseWorkspace[hidden],#financialWorkspace[hidden]{display:none!important}
+.financial-workspace{width:min(1500px,96%);margin:18px auto 28px;padding:clamp(12px,2vw,24px);background:white;border:1px solid #e0e1e6;border-radius:12px;min-width:0}
+.financial-workspace .financial-controls{margin:14px 0;align-items:end}
+.financial-workspace .financial-controls label{flex:1;max-width:340px}
+.financial-chart{border:1px solid #e0e1e6;border-radius:10px;padding:16px;margin:16px 0;background:#fafafb;break-inside:avoid}
+.financial-chart h3{margin:0 0 4px}.financial-chart p{margin:4px 0 12px;font-size:13px}
+.financial-chart-legend{display:flex;flex-wrap:wrap;gap:18px;font-size:13px;margin:12px 0 16px}
+.financial-chart-legend span{display:flex;align-items:center;gap:6px}.financial-chart-legend i{width:13px;height:13px;border-radius:2px;display:inline-block}
+.financial-chart .actual{background:#313342}.financial-chart .client{background:#b43a00}
+.financial-chart-row{display:grid;grid-template-columns:minmax(120px,180px) minmax(0,1fr);gap:12px;align-items:center;padding:8px 0;border-top:1px solid #e6e6e9}
+.financial-chart-label{font-size:13px;font-weight:600}.financial-chart-label small{color:#606475;font-weight:400}
+.financial-chart-series{display:grid;grid-template-columns:minmax(0,1fr) minmax(110px,auto);align-items:center;gap:10px;margin:5px 0}
+.financial-chart-series span{font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+.financial-bar-track{background:#eeeff2;height:15px;border-radius:3px;overflow:hidden}.financial-bar{height:100%;border-radius:3px}
+@media(max-width:650px){.financial-workspace .financial-controls label{max-width:none;flex-basis:100%}.financial-chart-row{grid-template-columns:1fr;gap:4px}.financial-chart-series{grid-template-columns:minmax(0,1fr) 112px}.financial-kpis strong{font-size:1rem;overflow-wrap:anywhere}}
+@media print{.admin-workspace-nav{display:none!important}body.financial-active #financialWorkspace:not([hidden]){page:financial-summary;display:block!important;width:100%;margin:0;padding:0;border:0;border-radius:0}.financial-workspace .financial-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact}.financial-chart{background:#fff;padding:8px}.financial-chart-row{padding:3px 0;break-inside:avoid}.financial-chart-series{margin:2px 0}.financial-bar-track{height:9px}.financial-chart-legend{margin:5px 0}.financial-chart p{margin:2px 0 4px}}
