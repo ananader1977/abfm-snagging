@@ -726,3 +726,11 @@ body.operations-page .admin-tools[hidden]{display:none!important}
  .rahati-quote-photo{height:20mm;max-height:20mm}
  .rahati-sheet .rahati-payment-grid{grid-template-columns:17% 53% 30%}
 }
+
+.financial-dialog{width:96vw;max-width:1500px;max-height:94vh;overflow:auto;padding:20px}
+.financial-heading{display:flex;align-items:center;gap:18px;border-bottom:3px solid #ff5900;padding-bottom:12px}.financial-heading img{width:112px;height:64px;object-fit:contain}.financial-heading h2,.financial-heading p{margin:3px 0}
+.financial-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.financial-kpis>div{border:1px solid #ddd;border-top:3px solid #b43a00;padding:12px}.financial-kpis span,.financial-kpis strong{display:block}.financial-kpis strong{font-size:1.3rem;margin-top:6px}
+.financial-table{font-size:13px;min-width:1050px}.financial-table th{background:#313342;color:white}.financial-table td,.financial-table th{border:1px solid #ccc;padding:7px;overflow-wrap:anywhere}.financial-table tbody tr:nth-child(even){background:#f6f6f6}.financial-number{text-align:right;white-space:nowrap}.financial-note{font-size:12px;color:#454545}.financial-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-top:12px}.financial-controls label{min-width:170px}
+@media(max-width:650px){.financial-kpis{grid-template-columns:1fr 1fr}.financial-controls label{width:100%}}
+@page financial-summary{size:A4 landscape;margin:9mm}
+@media print{dialog.financial-dialog[open]{page:financial-summary;max-width:none;max-height:none;width:100%;padding:0;margin:0;overflow:visible}.financial-controls{display:none!important}.financial-sheet{print-color-adjust:exact;-webkit-print-color-adjust:exact}.financial-table{min-width:0;width:100%;font-size:8pt}.financial-table td,.financial-table th{padding:3px}.financial-table thead{display:table-header-group}.financial-table tr,.financial-kpis{break-inside:avoid}.financial-kpis strong{font-size:12pt}.financial-sheet .wide{overflow:visible}}

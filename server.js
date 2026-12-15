@@ -8,6 +8,7 @@ const {Pool}=require('pg');
 const {CentralStorage,StorageError}=require('./central-storage');
 const {assignedRecords,passwordDigest,verifyPassword}=require('./central-accounts');
 const {applySupplierAction,supplierNoticeTarget,reviewBoqCorrection}=require('./supplier-workflow');
+const {financialSummary}=require('./financial-summary');
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required for centralized storage.');
 const staging=process.env.SNAGGING_STAGE==='true';
 const testSchema=process.env.SNAGGING_TEST_SCHEMA;
@@ -333,6 +334,10 @@ async function stateApi(req,res,pathname,session){
       .map(record=>({id:record.id,site:record.site,building:record.building||'',tenantName:record.tenantName||'',step:record.step,assignment:'Under Rahati Bayti'}));
     return respondJson(res,200,{records});
   }
+  if(pathname==='/api/financial-summary'&&req.method==='GET'){
+    if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can access the financial report.'});
+    const {state}=await storage.get();return respondJson(res,200,{rows:financialSummary(state)});
+  }
   if(pathname==='/api/notification-settings'&&req.method==='GET'){
     if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can view notification settings.'});
     return respondJson(res,200,{settings:await getNotificationSettings(),smtpConfigured:Boolean(smtpPass)});
@@ -351,12 +356,14 @@ async function stateApi(req,res,pathname,session){
   const operationsWrite=pathname==='/api/operations-action'&&req.method==='PUT';
   const notificationWrite=pathname==='/api/notification-settings'&&req.method==='PUT';
   const operationsState=pathname==='/api/operations-state';
+  const caseMetadata=pathname==='/api/case-metadata'&&req.method==='PUT';
+  if(caseMetadata&&!['abfm','operations'].includes(identity.role))return respondJson(res,403,{error:'Only Admin and Operations can update location details.'});
   const correctionReview=pathname==='/api/boq-correction-review'&&req.method==='PUT';
   if(operationsState&&identity.role!=='operations')return respondJson(res,403,{error:'Operations account required.'});
   if(identity.role==='operations'){
     if(operationsState&&req.method==='GET')return respondJson(res,200,await storage.get());
     if(req.method==='GET'&&pathname==='/api/state'){const result=await storage.get();const cases=result.state.cases.map(record=>[3,9].includes(record.step)?{id:record.id,step:record.step,site:record.site,tenantName:record.tenantName,building:record.building,client:record.client,quotationReference:record.quotationReference,locked:true}:record);return respondJson(res,200,{...result,state:{...result.state,cases}});}
-    if(!operationsWrite&&!operationsState&&!correctionReview)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
+    if(!operationsWrite&&!operationsState&&!correctionReview&&!caseMetadata)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
   }
   if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite&&!operationsState&&!correctionReview)return respondJson(res,403,{error:'This operation requires an ABFM account.'});
   if(req.method==='GET'&&pathname==='/api/state')return respondJson(res,200,await storage.get());
@@ -364,7 +371,7 @@ async function stateApi(req,res,pathname,session){
     res.setHeader('Content-Disposition','attachment; filename="abfm-snagging-data.json"');
     return respondJson(res,200,await storage.get());
   }
-  const mode=correctionReview?'boq-correction-review':operationsState?'operations-case-save':pathname==='/api/migration'?'migration':pathname==='/api/state'?'save':deleteCasesWrite?'delete-cases':supplierWrite?'supplier':operationsWrite?'operations-action':notificationWrite?'notification-settings':pathname==='/api/rahati-account'?'account':pathname==='/api/operations-account'?'operations-account':null;
+  const mode=caseMetadata?'case-metadata':correctionReview?'boq-correction-review':operationsState?'operations-case-save':pathname==='/api/migration'?'migration':pathname==='/api/state'?'save':deleteCasesWrite?'delete-cases':supplierWrite?'supplier':operationsWrite?'operations-action':notificationWrite?'notification-settings':pathname==='/api/rahati-account'?'account':pathname==='/api/operations-account'?'operations-account':null;
   if(!mode||req.method!=='PUT')return respondJson(res,404,{error:'Unknown storage operation.'});
   if(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])||
     req.headers['content-type']?.split(';')[0].trim()!=='application/json'){
@@ -381,6 +388,17 @@ async function stateApi(req,res,pathname,session){
   try{payload=JSON.parse(Buffer.concat(chunks).toString());}
   catch{return respondJson(res,400,{error:'Invalid save payload.'});}
   if(!payload||typeof payload!=='object')return respondJson(res,400,{error:'Invalid save payload.'});
+  if(mode==='case-metadata'){
+    const {revision,state}=await storage.get();
+    if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed. Refresh live records before editing.'});
+    const c=state.cases.find(x=>x.id===payload.caseId);if(!c)return respondJson(res,404,{error:'Case not found.'});
+    const values=payload.values;if(!values||typeof values.site!=='string'||!values.site.trim()||values.site.length>300||['tenantName','building'].some(key=>typeof values[key]!=='string'||values[key].length>200))return respondJson(res,400,{error:'Enter valid building, tenant and property details.'});
+    const changed=['site','building','tenantName'].filter(key=>(c[key]||'')!==values[key].trim());
+    if(!changed.length)return respondJson(res,200,{revision,state});
+    for(const key of changed)c[key]=values[key].trim();
+    c.history.unshift({event:(identity.role==='abfm'?'Admin':'Operations')+' updated property details · '+changed.join(', '),time:new Date().toISOString()});
+    return respondJson(res,200,await storage.write(revision,state,identity.username,mode));
+  }
   if(mode==='boq-correction-review'){
     if(!['abfm','operations'].includes(identity.role))return respondJson(res,403,{error:'Only ABFM can review corrections.'});
     const {revision,state}=await storage.get();

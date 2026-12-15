@@ -675,6 +675,7 @@ function rahatiReferenceExcelStyles(ns){
   const xf=(f,fill,align,num=0)=>'<xf xfId="0" fontId="'+f+'" fillId="'+fill+'" borderId="1" numFmtId="'+num+'" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1" applyNumberFormat="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>';
   return '<styleSheet xmlns="'+ns+'"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;AED &quot;#,##0.00"/></numFmts><fonts count="4">'+font()+font('<b/><color rgb="FFFFFFFF"/>')+font('<b/><i/>')+font('<b/>')+'</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FF355B8C')+fill('FFE6E6E6')+'</fills><borders count="2"><border/>'+border+'</borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7">'+[xf(0,0,'left'),xf(1,2,'center'),xf(0,0,'center'),xf(2,0,'right',164),xf(3,0,'center'),xf(3,3,'center'),xf(2,0,'center')].join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
+function financialExcelStyles(ns){return rahatiReferenceExcelStyles(ns).replace('FF355B8C','FF313342').replace('<cellXfs count="7">','<cellXfs count="8">').replace('</cellXfs>','<xf xfId="0" fontId="2" fillId="0" borderId="1" numFmtId="10" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs>');}
 function buildQuotationWorkbook(data) {
   const xml=value=>e(String(value).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
   const ns='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -683,7 +684,7 @@ function buildQuotationWorkbook(data) {
     '_rels/.rels':relationships([[1,'officeDocument','xl/workbook.xml']]),
     'xl/_rels/workbook.xml.rels':relationships([[1,'worksheet','worksheets/sheet1.xml'],[2,'styles','styles.xml']]),
     'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr showObjects="all"/><sheets><sheet name="'+xml(data.sheetName||'Quotation')+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
-    'xl/styles.xml':data.template==='rahati-reference'?rahatiReferenceExcelStyles(ns):data.template==='rfq'?rfqExcelStyles(ns):data.template==='dpw'
+    'xl/styles.xml':data.template==='financial'?financialExcelStyles(ns):data.template==='rahati-reference'?rahatiReferenceExcelStyles(ns):data.template==='rfq'?rfqExcelStyles(ns):data.template==='dpw'
       ?'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="9"/><name val="Tahoma"/></font><font><b/><sz val="9"/><name val="Tahoma"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="4" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :data.template==='rahati'?'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Tahoma"/></font><font><b/><color rgb="FF08294B"/><sz val="10"/><name val="Tahoma"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC9E3ED"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDFEEF2"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF91AEBB"/></left><right style="thin"><color rgb="FF91AEBB"/></right><top style="thin"><color rgb="FF91AEBB"/></top><bottom style="thin"><color rgb="FF91AEBB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173A63"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
@@ -732,17 +733,17 @@ function buildQuotationWorkbook(data) {
     const height=data.rowHeights?.[row]??(pictureRows.has(i)?58:Math.min(180,Math.max(18,...line.map((v,j)=>15*Math.ceil(String(v).length/(width[j]||17))))));
     return '<row r="'+row+'" ht="'+height+'" customHeight="1">'+line.map((value,j)=>{
       const ref=String.fromCharCode(65+j)+row;
-      const style=(['dpw','rfq','rahati-reference'].includes(data.template))?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
+      const style=(['dpw','rfq','rahati-reference','financial'].includes(data.template))?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
       if(typeof value==='number')return '<c r="'+ref+'" s="'+style+'"><v>'+value+'</v></c>';
       return '<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+xml(value)+'</t></is></c>';
     }).join('')+'</row>';
   }).join('');
-  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+(['rfq','rahati-reference'].includes(data.template)?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')+'<dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
+  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+(['rfq','rahati-reference','financial'].includes(data.template)?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')+'<dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
     width.map((n,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+n+'" customWidth="1"/>').join('')+
     '</cols><sheetData>'+sheetRows+'</sheetData>'+
     (data.merged?.length?'<mergeCells count="'+data.merged.length+'">'+data.merged.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>':'')+
     '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'+
-    (['dpw','rfq','rahati-reference'].includes(data.template)?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
+    (data.template==='financial'?'<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>':['dpw','rfq','rahati-reference'].includes(data.template)?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
     (data.breaks?.length?'<rowBreaks count="'+data.breaks.length+'" manualBreakCount="'+data.breaks.length+'">'+data.breaks.map(id=>'<brk id="'+id+'" max="16383" man="1"/>').join('')+'</rowBreaks>':'')+
     (drawings.length?'<drawing r:id="rId1"/>':'')+'</worksheet>';
   return quotationZip(parts);
@@ -1534,8 +1535,9 @@ function findScopes(catalog,query) {
   const highest=Math.max(0,...ranked.map(match=>match.score));
   return {matches:ranked.filter(match=>match.score===highest).map(match=>match.line),partial:true};
 }
+function propertyDetailsEditor(c){return '<details class="case-information-editor"><summary>Edit building, tenant and property / unit</summary>'+form('propertyDetails',field('site','Property / unit','text','maxlength="300" value="'+e(c.site||'')+'"')+optionalField('building','Building name','text','maxlength="200" value="'+e(c.building||'')+'"')+optionalField('tenantName','Tenant name','text','maxlength="200" value="'+e(c.tenantName||'')+'"'),'Save property details')+'</details>';}
 function caseInformationEditor(c){
-  if(operationsMode&&[3,9,11].includes(c.step))return '<details class="case-information-editor"><summary>Edit location and tenant name</summary>'+form('caseInformation',field('site','Property / unit','text','maxlength="300" value="'+e(c.site||'')+'"')+optionalField('tenantName','Tenant name','text','maxlength="200" value="'+e(c.tenantName||'')+'"')+optionalField('building','Building / location','text','maxlength="200" value="'+e(c.building||'')+'"'),'Save location and tenant name')+'</details>';
+  if(operationsMode&&[3,9,11].includes(c.step))return ''; // property editor remains available separately
   return '<details class="case-information-editor"><summary>Edit case information</summary>'+
     '<p class="meta">Update the client and property details or CAFM task IDs. Saving records the change in the case history.</p>'+
     form('caseInformation',
@@ -1696,7 +1698,7 @@ function render() {
   const pricing=c.step!==4&&c.step!==9&&c.bids.length?(earlyInspection
     ?'<details><summary>Supplier rate comparison</summary>'+bidComparison(c,true)+'</details>'
     :'<h3>Supplier rate comparison</h3>'+bidComparison(c)):'';
-  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+caseInformationEditor(c)+
+  $('detail').innerHTML='<article><h1>'+e(c.site)+'</h1>'+propertyDetailsEditor(c)+caseInformationEditor(c)+
     '<p class="meta">'+[...new Set(summary)].map(e).join(' · ')+'</p>'+
     (c.quotationReference?'<p class="meta">Quotation reference '+e(c.quotationReference)+'</p>':'')+
     (c.request?'<p>'+e(c.request)+'</p>':'')+
@@ -1733,6 +1735,12 @@ function render() {
       acceptState(result);$('syncStatus').textContent='BOQ correction decision saved.';
     }catch(error){$('error').textContent=error.message;}
     finally{writePending=false;control.disabled=false;}
+  };
+  const propertyForm=$('propertyDetails');
+  if(propertyForm)propertyForm.onsubmit=async event=>{
+    event.preventDefault();if(writePending)return;writePending=true;const control=propertyForm.querySelector('button');control.disabled=true;
+    try{const values=Object.fromEntries(new FormData(propertyForm));const result=await stateRequest('/api/case-metadata','PUT',{caseId:c.id,revision,values});acceptState(result);$('syncStatus').textContent='Property details saved.';}
+    catch(error){$('error').textContent=error.message;}finally{writePending=false;control.disabled=false;}
   };
   bind('caseInformation',values=>{
     const keys=operationsMode&&[3,9,11].includes(c.step)?['site','tenantName','building']:['client','site','tenantName','building','contact','request','inspection','reinstatement'];
@@ -2051,6 +2059,48 @@ if(operationsAccountForm)operationsAccountForm.onsubmit=async event=>{
   }catch(error){status.textContent=error.message;}
   finally{button.disabled=false;}
 };
+async function openFinancialSummary(){
+ if(operationsMode||!$('financialSummary'))return;
+ const control=$('financialSummary');control.disabled=true;
+ try{
+  const response=await fetch('/api/financial-summary',{cache:'no-store'}),result=await response.json();
+  if(!response.ok)throw Error(result.error||'Unable to load financial summary.');
+  const records=result.rows,dialog=document.createElement('dialog');dialog.className='financial-dialog';
+  const headings=['Tenant name','Building name','Property / unit','Case ID','Quotation reference','Stage','Quotation status','Actual Rahati (AED)','Client Rahati (AED)','Profit (AED)','Margin %'];
+  const display=(v)=>v==null?'—':money(v);
+  const values=r=>[r.tenantName,r.building,r.site,r.caseId,r.reference+' · v'+r.version,steps[r.step]||'',r.current?'Current':'Other revision',r.actual,r.client,r.profit,r.margin];
+  const logo=globalThis.brand?.abfm||'';
+  dialog.innerHTML='<section class="financial-sheet"><div class="financial-heading"><img alt="Al Bonian FM" src="'+e(logo)+'"><div><h2>Quotation financial summary</h2><p>Confidential · Admin only · AED excluding VAT</p></div></div><div id="financialReportBody"></div></section><div class="financial-controls"><label>Search<input id="financialSearch" type="search" placeholder="Tenant, building, property, reference"></label><label>Quotation selection<select id="financialScope"><option value="all">All submissions</option><option value="current">Current quotations only</option></select></label><button class="financial-excel">Download Excel</button><button class="financial-pdf">Print / Save PDF</button><button class="dismiss secondary">Close</button><p class="error" id="financialError"></p></div>';
+  let visible=[],totals={};
+  function renderFinancial(){
+    const q=dialog.querySelector('#financialSearch').value.trim().toLowerCase(),currentOnly=dialog.querySelector('#financialScope').value==='current';
+    visible=records.filter(r=>(!currentOnly||r.current)&&values(r).join(' ').toLowerCase().includes(q));
+    const current=visible.filter(r=>r.current),valid=current.filter(r=>r.profit!==null);
+    totals={actual:valid.reduce((s,r)=>s+r.actual,0),client:valid.reduce((s,r)=>s+r.client,0),profit:valid.reduce((s,r)=>s+r.profit,0),valid:valid.length,missing:current.length-valid.length};
+    totals.margin=totals.client?totals.profit/totals.client:null;
+    const pct=v=>v==null?'—':(v*100).toFixed(2)+'%';
+    dialog.querySelector('#financialReportBody').innerHTML='<p class="financial-note">Portfolio totals: current quotation per case only (awarded quotation, otherwise latest Rahati submission). '+totals.valid+' priced cases; '+totals.missing+' incomplete cases excluded. '+visible.length+' submissions shown. Profit = client less actual; margin = profit / client. Historical revisions with incompatible scope are marked unavailable.</p>'+
+      '<div class="financial-kpis">'+[['Actual Rahati',display(totals.actual)],['Client Rahati',display(totals.client)],['Profit',display(totals.profit)],['Margin',pct(totals.margin)]].map(([label,value])=>'<div><span>'+label+'</span><strong>'+value+'</strong></div>').join('')+'</div>'+
+      '<div class="wide"><table class="financial-table"><thead><tr>'+headings.map(h=>'<th>'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+visible.map(r=>'<tr>'+values(r).map((v,i)=>'<td class="'+(i>=7?'financial-number':'')+(i>=9&&v<0?' error':'')+'">'+e(i===10?pct(v):i>=7?display(v):v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  }
+  dialog.querySelector('#financialSearch').oninput=renderFinancial;dialog.querySelector('#financialScope').onchange=renderFinancial;
+  dialog.querySelector('.financial-pdf').onclick=()=>printWithDocumentTitle('ABFM-Quotation-Financial-Summary');
+  dialog.querySelector('.financial-excel').onclick=async()=>{
+    try{
+      const lines=[['','Al Bonian FM · Quotation financial summary'],['Confidential · AED excluding VAT · Current priced cases: '+totals.valid+' · Incomplete excluded: '+totals.missing],['Current portfolio totals','','','','','','',totals.actual,totals.client,totals.profit,totals.margin??'—'],headings,...visible.map(r=>values(r).map(v=>v??'—'))];
+      const data={template:'financial',sheetName:'Financial summary',lines:lines.map(r=>Array.from({length:11},(_,i)=>r[i]??'')),width:[28,24,22,18,26,22,20,19,19,19,13],classNames:new Set([4]),pictures:[],merged:['B1:K1','A2:K2','A3:G3'],styleCells:{},rowHeights:{1:42,2:26,3:26,4:32}};
+      for(let n=1;n<=lines.length;n++)for(let i=0;i<11;i++)data.styleCells[String.fromCharCode(65+i)+n]=n===4?1:n===1?4:n===2?0:i===10&&(n===3||n>=5)?7:i>=7&&(n===3||n>=5)?3:n===3?5:0;
+      const img=dialog.querySelector('.financial-heading img');await img.decode();
+      const canvas=document.createElement('canvas'),scale=Math.min(110/img.naturalWidth,48/img.naturalHeight);canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      data.pictures.push({row:0,column:0,source:canvas.toDataURL('image/png'),cx:canvas.width*9525,cy:canvas.height*9525,description:'Al Bonian FM'});
+      downloadExcelFile(data,'ABFM-Quotation-Financial-Summary');
+    }catch(error){dialog.querySelector('#financialError').textContent=error.message;}
+  };
+  dialog.querySelector('.dismiss').onclick=()=>dialog.close();dialog.addEventListener('close',()=>dialog.remove(),{once:true});document.body.append(dialog);renderFinancial();dialog.showModal();
+ }catch(error){alert(error.message);}finally{control.disabled=false;}
+}
+if($('financialSummary')&&!operationsMode)$('financialSummary').onclick=openFinancialSummary;
+
 const installApp=$('installApp');
 if(installApp){
   let installPrompt;
