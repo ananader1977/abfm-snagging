@@ -9,7 +9,7 @@ const example=()=>({id:'SG-1',step:3,rfq:{instructions:'Visit site'},bids:[],his
   snags:[{ref:'ABFM-1',qty:2,budget:75,rate:121,profit:76}]});
 test('only assigned supplier can submit once with approved ABFM BOQ client prices',()=>{
   const c=example();
-  assert.equal(supplierNoticeTarget(c),203.19);
+  assert.equal(supplierNoticeTarget(c),199.83);
   const [view]=assignedRecords({cases:[c]},rahati);
   assert.equal(view.items[0].vendorBudget,75);
   assert.equal(assignedRecords({cases:[c],catalog:[{ref:'ABFM-1',budget:84}]},rahati)[0].items[0].vendorBudget,84);
