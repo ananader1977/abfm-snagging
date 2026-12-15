@@ -320,7 +320,8 @@ const validSellRate = (snag, vendorRate) => Number.isFinite(snag.rate) && Number
 function boqLines(c) {
   return c.snags.map((snag,index)=>({snag,index})).filter(({snag})=>snag.source!=='Non-BOQ'&&!String(snag.ref||'').startsWith('NBOQ-'));
 }
-function rahatiClientRates(lines,actual,proposed){return lines.map((line,i)=>isNonBoq(line)?(proposed[i]??null):line.rate);}
+function approvedClientBoqRate(line){if(catalog==null)return line.rate;const matches=activeBoq().filter(item=>item.ref===line.ref);return matches.length===1&&Number.isFinite(matches[0].rate)?matches[0].rate:null;}
+function rahatiClientRates(lines,actual,proposed){return lines.map((line,i)=>isNonBoq(line)?(proposed[i]??null):approvedClientBoqRate(line));}
 function rahatiActualDocumentRates(lines,actual,proposed){return lines.map((line,i)=>actual[i]);}
 function customerPrice(bid,index) {const rate=bid?.customerRates?.[index];return Number.isFinite(rate)?rate:null;}
 function isNonBoq(snag){return snag.source==='Non-BOQ'||String(snag.ref||'').startsWith('NBOQ-');}
@@ -329,7 +330,9 @@ function budgetUplift(c,bid) {
     !c.snags.every((snag,index)=>Number.isFinite(snag.qty)&&snag.qty>0&&Number.isFinite(bid.rates[index])&&
       (isNonBoq(snag)&&bid.supplier==='Rahati Bayti'?Number.isFinite(customerPrice(bid,index)):Number.isFinite(snag.rate))))return null;
   const budget=c.snags.reduce((sum,snag,index)=>sum+cents(amount(bid.rates[index],snag.qty)),0);
-  const selling=c.snags.reduce((sum,snag,index)=>sum+cents(amount(isNonBoq(snag)&&bid.supplier==='Rahati Bayti'?customerPrice(bid,index):snag.rate,snag.qty)),0);
+  const sellingRates=bid.supplier==='Rahati Bayti'?rahatiClientRates(c.snags,bid.rates,bid.customerRates||[]):c.snags.map(s=>s.rate);
+  if(!sellingRates.every(Number.isFinite))return null;
+  const selling=c.snags.reduce((sum,snag,index)=>sum+cents(amount(sellingRates[index],snag.qty)),0);
   if(!Number.isSafeInteger(budget)||!Number.isSafeInteger(selling)||selling<0||budget<0)return null;
   return {budget,selling,meets:budget===0||BigInt(selling)*100n>=BigInt(budget)*(bid.supplier==='Rahati Bayti'?116n:121n),applicable:true};
 }
@@ -344,7 +347,7 @@ function suggestedClientPrice(actual) {
 function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
   let actual=0, selling=0;
   for(const [i,line] of c.snags.entries()){
-    const price=isNonBoq(line)?customerRates[i]:line.rate;
+    const price=isNonBoq(line)?customerRates[i]:approvedClientBoqRate(line);
     if(!Number.isFinite(price)||!Number.isFinite(rates[i]))return {text:'Enter all actual costs and client prices to check the minimum 16% uplift target.',over:false};
     actual+=cents(amount(rates[i],line.qty));
     selling+=cents(amount(price,line.qty));
@@ -820,6 +823,7 @@ function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],cli
   const date=details.date?String(details.date).split('-').reverse().join('/'):'';
   const logo=globalThis.brand?.rahati||'rahati.png';
   const abfmLogo=globalThis.brand?.abfm||'abfm.jpg';
+  if(rates.length!==c.snags.length||!rates.every(Number.isFinite))return '<section class="rahati-sheet"><p class="error">Quotation cannot be generated: an approved ABFM BOQ price or quotation rate is missing. Review the BOQ references before exporting.</p></section>';
   const {subtotalCents,vatCents,totalCents}=rahatiQuoteTotals(c,rates);
   const meta=(label,value,arabic)=>'<div><strong>'+label+'</strong><span>'+e(value||'–')+'</span><b lang="ar" dir="rtl">'+arabic+'</b></div>';
   const validity=e(details.validityDays||'________');
@@ -1515,7 +1519,7 @@ function receivedQuoteDetails(c,bid){
     const supplierRate=Number.isFinite(rate)&&bid.supplier==='Rahati Bayti'&&changedRate(snag,rate)
       ?'<strong class="error">'+price(rate)+' · Changed</strong>':price(rate);
     return [index+1,scope,e(snag.qty)+' '+e(snag.unit),
-      ...(bid?[price(snag.budget),supplierRate,nonBoq?'—':price(snag.rate)]:[]),
+      ...(bid?[price(snag.budget),supplierRate,nonBoq?'—':price(approvedClientBoqRate(snag))]:[]),
       ...(showProposedPrice?[price(customerPrice(bid,index))]:[])];
   });
   return submitted+pricing+targetStatus+caseRows(headings,lines);

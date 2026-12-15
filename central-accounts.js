@@ -1,6 +1,7 @@
 'use strict';
 const {randomBytes,scrypt,timingSafeEqual}=require('node:crypto');
 const {promisify}=require('node:util');
+const {approvedRate}=require('./boq-pricing');
 const derive=promisify(scrypt);
 const propertiesOf=user=>Array.isArray(user.properties)?user.properties:[];
 const allowedClientCase=(user,c)=>propertiesOf(user).some(scope=>scope.client===c.client&&scope.site===c.site);
@@ -42,7 +43,7 @@ function supplierCase(c,user,catalog){
     items:c.snags.map(item=>({
       proposedRahatiRate:Number.isFinite(item.proposedRahatiRate)?item.proposedRahatiRate:null,
       ref:item.ref,source:item.source||'BOQ',description:item.description,location:item.location,unit:item.unit,qty:item.qty,
-      ...(user.supplier==='Rahati Bayti'&&item.source!=='Non-BOQ'&&!String(item.ref||'').startsWith('NBOQ-')?{rate:item.rate}:{}),
+      ...(user.supplier==='Rahati Bayti'&&item.source!=='Non-BOQ'&&!String(item.ref||'').startsWith('NBOQ-')?{rate:approvedRate(item,catalog)}:{}),
       vendorBudget:item.source!=='Non-BOQ'&&!String(item.ref||'').startsWith('NBOQ-')?(Number.isFinite(approved.get(item.ref)?.budget)?approved.get(item.ref).budget:(catalog==null&&Number.isFinite(item.budget)?item.budget:null)):null,before:item.before,
       ...(submitting?{after:item.after,result:item.result}:{})
     })),

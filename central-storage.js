@@ -177,6 +177,7 @@ CREATE TABLE IF NOT EXISTS snagging_audit (
   occurred_at timestamptz NOT NULL DEFAULT now()
 );
 `;
+const {synchronizeBoqPrices}=require('./boq-pricing');
 function synchronizeVendorBudgets(state){
   const catalog=new Map((state.catalog||[]).map(line=>[line.ref,line]));
   const affected=new Set(),unmatched=new Set();
@@ -220,6 +221,18 @@ class CentralStorage {
       else await db.query('DELETE FROM snagging_attachment');
       await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,actor,'delete-cases',JSON.stringify({deletedCaseIds:caseIds})]);
       return {revision,state:await hydrate(db,updated),deletedCaseIds:caseIds};
+    });
+  }
+  async synchronizeBoqPrices(){
+    return withTransaction(this.pool,async db=>{
+      const {rows:[row]}=await db.query('SELECT revision, document FROM snagging_state WHERE singleton FOR UPDATE');
+      const updated=structuredClone(row.document||empty),result=synchronizeBoqPrices(updated);
+      const revision=Number(row.revision)+(result.caseIds.length?1:0);
+      if(result.caseIds.length){
+        await db.query('UPDATE snagging_state SET revision=$1, document=$2::jsonb WHERE singleton',[revision,JSON.stringify(updated)]);
+        await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,'system:approved-boq-price','sync-approved-boq-price',JSON.stringify(result)]);
+      }
+      return {...result,revision};
     });
   }
   async synchronizeVendorBudgets(){
@@ -283,6 +296,7 @@ class CentralStorage {
         candidate={cases:packed.cases,catalog:packed.catalog};
       }
       synchronizeVendorBudgets(candidate);
+      synchronizeBoqPrices(candidate);
       const updated=reconcileReferences(candidate,current);
       const ids=attachmentIds(updated);
       for(const [digest,file] of attachments){
