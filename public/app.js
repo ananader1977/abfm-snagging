@@ -320,7 +320,8 @@ const validSellRate = (snag, vendorRate) => Number.isFinite(snag.rate) && Number
 function boqLines(c) {
   return c.snags.map((snag,index)=>({snag,index})).filter(({snag})=>snag.source!=='Non-BOQ'&&!String(snag.ref||'').startsWith('NBOQ-'));
 }
-function rahatiClientRates(lines,actual,proposed){return lines.map((line,i)=>isNonBoq(line)?(proposed[i]??null):actual[i]);}
+function rahatiClientRates(lines,actual,proposed){return lines.map((line,i)=>isNonBoq(line)?(proposed[i]??null):line.rate);}
+function rahatiActualDocumentRates(lines,actual,proposed){return lines.map((line,i)=>isNonBoq(line)?(proposed[i]??null):actual[i]);}
 function customerPrice(bid,index) {const rate=bid?.customerRates?.[index];return Number.isFinite(rate)?rate:null;}
 function isNonBoq(snag){return snag.source==='Non-BOQ'||String(snag.ref||'').startsWith('NBOQ-');}
 function budgetUplift(c,bid) {
@@ -341,15 +342,16 @@ function suggestedClientPrice(actual) {
   return Number.isFinite(actual)?(Math.round(cents(actual)*121/100)/100).toFixed(2):'';
 }
 function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
-  let actual=0, selling=0;
+  let actual=0, selling=0, documentActual=0;
   for(const [i,line] of c.snags.entries()){
-    const price=isNonBoq(line)?customerRates[i]:rates[i];
+    const price=isNonBoq(line)?customerRates[i]:line.rate;
     if(!Number.isFinite(price)||!Number.isFinite(rates[i]))return {text:'Enter all actual costs and client prices to check the 21% target.',over:false};
     actual+=cents(amount(rates[i],line.qty));
+    documentActual+=cents(amount(isNonBoq(line)?price:rates[i],line.qty));
     selling+=cents(amount(price,line.qty));
   }
   const required=Math.ceil(actual*121/100), shortfall=required-selling;
-  const message='Actual quotation '+money(actual/100)+' · Client quotation '+money(selling/100)+' · 21% target '+money(required/100)+' before VAT. ';
+  const message='Actual quotation '+money(documentActual/100)+' · Client quotation '+money(selling/100)+' · Internal cost '+money(actual/100)+' · 21% target '+money(required/100)+' before VAT. ';
   return {text:message+(shortfall>0?'Below target by '+money(shortfall/100)+'. You can increase a quoted non-BOQ client price, reduce your actual BOQ rate where applicable, or submit as entered.':'Target achieved.'),over:shortfall>0};
 }
 function vendorBudget(snag,catalog) {
@@ -811,6 +813,8 @@ function rahatiExcelSummary(c,reference,rates,template) {
   ],classNames:new Set([2]),pictures:[]};
 }
 function rahatiQuotationDocument(c,reference,rates,template,customerRates=[],clientView=false,actualView=false) {
+  // Formal actual quotation uses the proposed client price for non-BOQ; internal costs remain unchanged.
+  if(!clientView)rates=rahatiActualDocumentRates(c.snags,rates,customerRates);
   const details=rahatiQuotationFields(c,reference,template);
   const date=details.date?String(details.date).split('-').reverse().join('/'):'';
   const logo=globalThis.brand?.rahati||'rahati.png';
@@ -965,7 +969,7 @@ function showRahatiQuotation(c,bidForm) {
   document.body.append(dialog);
   dialog.querySelector('.print').onclick=()=>printRahatiQuotation(c,reference,'Actual-Client',template);
   dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,rahatiQuotationFilename(c,reference,'Actual-Client',template));
-  dialog.querySelector('.vendor-summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(c,reference,rates,template),reference+'-Rahati-Summary');
+  dialog.querySelector('.vendor-summary').onclick=()=>downloadExcelFile(rahatiExcelSummary(c,reference,rahatiActualDocumentRates(c.snags,rates,customerRates),template),reference+'-Rahati-Summary');
   wireQuotationEditor(dialog,renderSheet,async updates=>{
     const previous=c.rahatiQuotationDetails;
     c.rahatiQuotationDetails={...previous,[template]:updates};
@@ -1491,7 +1495,7 @@ function receivedQuoteDetails(c,bid){
   const showProposedPrice=bid?.supplier==='Rahati Bayti'&&hasCustomScope;
   const uplift=budgetUplift(c,bid);
   const submitted=bid&&Number.isFinite(bid.total)
-    ?'<p><strong>Submitted total:</strong> '+price(bid.total)+' before VAT</p>':'';
+    ?'<p><strong>Submitted internal cost:</strong> '+price(bid.total)+' before VAT</p>'+(bid.supplier==='Rahati Bayti'?'<p><strong>Actual quotation total:</strong> '+price(rahatiQuoteTotals(c,rahatiActualDocumentRates(c.snags,bid.rates||[],bid.customerRates||[])).subtotalCents/100)+' before VAT</p>':''):'';
   const pricing=uplift?'<p class="'+(uplift.meets?'meta':'error')+'">Combined customer selling price: '+price(uplift.selling/100)+
     ' · '+(uplift.meets?'Meets the pricing target':'Below the pricing target')+'</p>':'';
   const target=uplift&&bid.supplier==='Rahati Bayti'?Math.floor(uplift.selling*100/121):null;

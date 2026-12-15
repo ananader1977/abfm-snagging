@@ -7,7 +7,7 @@ const rahati={role:'rahati',supplier:'Rahati Bayti'};
 const client={role:'client'};
 const example=()=>({id:'SG-1',step:3,rfq:{instructions:'Visit site'},bids:[],history:[],
   snags:[{ref:'ABFM-1',qty:2,budget:75,rate:121,profit:76}]});
-test('only assigned supplier can submit once at the actual BOQ rate for both Rahati quotations',()=>{
+test('only assigned supplier can submit once with approved ABFM BOQ client prices',()=>{
   const c=example();
   assert.equal(supplierNoticeTarget(c),200);
   const [view]=assignedRecords({cases:[c]},rahati);
@@ -19,8 +19,9 @@ test('only assigned supplier can submit once at the actual BOQ rate for both Rah
   assert.throws(()=>applySupplierAction(c,client,{action:'quote',rates:[70],reference:'RB-1'}),e=>e.status===403);
   applySupplierAction(c,rahati,{action:'quote',rates:[120],reference:'RB-1',manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
   assert.equal(c.bids[0].total,240);
-  assert.equal(c.bids[0].customerTotal,240);
-  assert.deepEqual(c.bids[0].customerRates,[120]);
+  assert.equal(c.bids[0].customerTotal,242);
+  assert.equal(c.bids[0].actualDocumentTotal,240);
+  assert.deepEqual(c.bids[0].customerRates,[121]);
   assert.equal(c.snags[0].rate,121);
   assert.equal(supplierStage(rahati,c),'quotation-submitted');
   assert.throws(()=>applySupplierAction(c,rahati,{action:'quote',rates:[70],reference:'RB-1'}),e=>e.status===403);
@@ -56,8 +57,8 @@ test('contractor remarks persist on draft and submitted quotation; old replaceme
  assert.deepEqual(assignedRecords({cases:[c]},rahati)[0].quotations[0].contractorRemarks,['Check BOQ reference']);
 });
 
-test('Rahati client quote differs from actual only for non-BOQ lines including zero price',()=>{
+test('Rahati documents use identical non-BOQ client prices and distinct approved BOQ rates',()=>{
  const c=example();c.snags.push({ref:'NBOQ-001',source:'Non-BOQ',qty:3,rate:500},{ref:'NBOQ-002',source:'Non-BOQ',qty:1,rate:100});
  applySupplierAction(c,rahati,{action:'quote',reference:'RB-MIX',rates:[70,20,10],customerRates:[999,30,0],manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
- assert.deepEqual(c.bids[0].customerRates,[70,30,0]);assert.equal(c.bids[0].total,210);assert.equal(c.bids[0].customerTotal,230);assert.equal(c.snags[0].rate,121);
+ assert.deepEqual(c.bids[0].customerRates,[121,30,0]);assert.equal(c.bids[0].total,210);assert.equal(c.bids[0].actualDocumentTotal,230);assert.equal(c.bids[0].customerTotal,332);assert.equal(c.snags[0].rate,121);
 });

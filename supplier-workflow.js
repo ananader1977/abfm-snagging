@@ -73,7 +73,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     const suppliedCustomerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
     const customerRates=c.snags.map((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      return nonBoq?suppliedCustomerRates[index]??null:rates[index];
+      return nonBoq?suppliedCustomerRates[index]??null:line.rate;
     });
     if(suppliedCustomerRates.length!==c.snags.length||c.snags.some((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'),rate=customerRates[index];
@@ -83,12 +83,14 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     }
     const clientRates=c.snags.map((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      return nonBoq?customerRates[index]:rates[index];
+      return nonBoq?customerRates[index]:line.rate;
     });
+    if(clientRates.some(rate=>!Number.isFinite(rate)||rate<0))throw new StorageError(400,'An approved ABFM BOQ price is missing. Contact Operations before submitting.');
     const manualAttachment=quotationAttachment(body.manualAttachment);
     if(user.supplier==='Rahati Bayti'&&!manualAttachment)throw new StorageError(400,'Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(clientRates[index]*line.qty),0)/100;
+    const actualDocumentTotal=c.snags.reduce((sum,line,index)=>sum+cents((line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-')?customerRates[index]:rates[index])*line.qty),0)/100;
     const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks','validityDays','deliveryDays','completionDays','scopeResponse','cleaningResponse','rectificationResponse','utilitiesResponse'];
     const details=Object.fromEntries(['detailed','standard'].filter(format=>body.details?.[format]).map(format=>[
       format,Object.fromEntries(keys.filter(key=>typeof body.details[format][key]==='string').map(key=>[key,inputText(body.details[format][key],2000)]))
@@ -101,7 +103,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
       throw new StorageError(400,'Enter the quotation date, offer validity, delivery period and completion period before submitting.');
     }
     const contractorRemarks=contractorRemarksFor(c,body);
-    c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,customerTotal,manualAttachment,details,template,contractorRemarks});
+    c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,customerTotal,actualDocumentTotal,manualAttachment,details,template,contractorRemarks});
     if(contractorRemarks.some(Boolean))append('Rahati submitted contractor remarks on '+contractorRemarks.filter(Boolean).length+' quotation item(s) · '+reference);
     c.step=4;
     const resubmission=Boolean(c.quoteResubmissionRequested);
