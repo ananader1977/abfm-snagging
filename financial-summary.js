@@ -5,6 +5,8 @@ function financialSummary(state){
  const rows=[];
  const finite=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
  for(const c of state.cases||[]){
+   // Only cases currently at Quote Received or a later workflow stage qualify.
+   if(!Number.isInteger(c.step)||c.step<4||c.step>11)continue;
    const bids=c.bids||[],snags=c.snags||[];
    const selected=Number.isInteger(c.awardedBid)&&bids[c.awardedBid]?c.awardedBid:bids.findLastIndex(b=>b.supplier==='Rahati Bayti');
    for(const [i,bid] of bids.entries()){
