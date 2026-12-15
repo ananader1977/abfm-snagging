@@ -2081,23 +2081,23 @@ async function openFinancialSummary(){
   const records=result.rows,dialog=page;
   const headings=['Tenant name','Building name','Property / unit','Case ID','Quotation reference','Stage','Quotation status','Actual Rahati (AED)','Client Rahati (AED)','Profit (AED)','Margin %'];
   const display=(v)=>v==null?'—':money(v);
-  const values=r=>[r.tenantName,r.building,r.site,r.caseId,r.reference+' · v'+r.version,steps[r.step]||'',r.current?'Current':'Other revision',r.actual,r.client,r.profit,r.margin];
+  const values=r=>[r.tenantName,r.building,r.site,r.caseId,r.reference+' · v'+r.version,steps[r.step]||'',r.approved?'Approved':'Submitted',r.actual,r.client,r.profit,r.margin];
   const logo=globalThis.brand?.abfm||'';
-  dialog.innerHTML='<section class="financial-sheet"><div class="financial-heading"><img alt="Al Bonian FM" src="'+e(logo)+'"><div><h2>Quotation financial summary</h2><p>Confidential · Admin only · Quote Received onwards · AED excluding VAT</p></div></div><div class="financial-controls"><label>Search<input id="financialSearch" type="search" placeholder="Tenant, building, property, reference"></label><label>Quotation selection<select id="financialScope"><option value="all">All submissions</option><option value="current">Current quotations only</option></select></label><button class="financial-excel">Download Excel</button><button class="financial-pdf">Print / Save PDF</button><button class="financial-refresh secondary">Refresh report</button><p class="error" id="financialError" role="alert"></p></div><div id="financialReportBody"></div></section>';
+  dialog.innerHTML='<section class="financial-sheet"><div class="financial-heading"><img alt="Al Bonian FM" src="'+e(logo)+'"><div><h2>Quotation financial summary</h2><p>Confidential · Admin only · Quote Received onwards · AED excluding VAT</p></div></div><div class="financial-controls"><label>Search<input id="financialSearch" type="search" placeholder="Tenant, building, property, reference"></label><button class="financial-excel">Download Excel</button><button class="financial-pdf">Print / Save PDF</button><button class="financial-refresh secondary">Refresh report</button><p class="error" id="financialError" role="alert"></p></div><div id="financialReportBody"></div></section>';
   let visible=[],totals={};
   function renderFinancial(){
-    const q=dialog.querySelector('#financialSearch').value.trim().toLowerCase(),currentOnly=dialog.querySelector('#financialScope').value==='current';
-    visible=records.filter(r=>(!currentOnly||r.current)&&values(r).join(' ').toLowerCase().includes(q));
+    const q=dialog.querySelector('#financialSearch').value.trim().toLowerCase();
+    visible=records.filter(r=>values(r).join(' ').toLowerCase().includes(q));
     const current=visible.filter(r=>r.current),valid=current.filter(r=>r.profit!==null);
     totals={actual:valid.reduce((s,r)=>s+r.actual,0),client:valid.reduce((s,r)=>s+r.client,0),profit:valid.reduce((s,r)=>s+r.profit,0),valid:valid.length,missing:current.length-valid.length};
     totals.margin=totals.client?totals.profit/totals.client:null;
     const pct=v=>v==null?'—':(v*100).toFixed(2)+'%';
-    dialog.querySelector('#financialReportBody').innerHTML='<p class="financial-note">Scope: Quote Received through Closed; drafts and earlier stages excluded. Portfolio totals: current quotation per case only (awarded quotation, otherwise latest Rahati submission). '+totals.valid+' priced cases; '+totals.missing+' incomplete cases excluded. '+visible.length+' submissions shown. Profit = client less actual; margin = profit / client. Historical revisions with incompatible scope are marked unavailable.</p>'+
+    dialog.querySelector('#financialReportBody').innerHTML='<p class="financial-note">Scope: Quote Received through Closed; drafts and earlier stages excluded. One quotation per case: selected award, otherwise latest submitted Rahati quotation. '+totals.valid+' priced cases; '+totals.missing+' incomplete cases excluded. '+visible.length+' quotations shown. Profit = client less actual; margin = profit / client. Incompatible scope is marked unavailable.</p>'+
       '<div class="financial-kpis">'+[['Actual Rahati',display(totals.actual)],['Client Rahati',display(totals.client)],['Profit',display(totals.profit)],['Margin',pct(totals.margin)]].map(([label,value])=>'<div><span>'+label+'</span><strong>'+value+'</strong></div>').join('')+'</div>'+
       financialStageChart(valid)+
       '<div class="wide"><table class="financial-table"><thead><tr>'+headings.map(h=>'<th>'+e(h)+'</th>').join('')+'</tr></thead><tbody>'+visible.map(r=>'<tr>'+values(r).map((v,i)=>'<td class="'+(i>=7?'financial-number':'')+(i>=9&&v<0?' error':'')+'">'+e(i===10?pct(v):i>=7?display(v):v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
   }
-  dialog.querySelector('#financialSearch').oninput=renderFinancial;dialog.querySelector('#financialScope').onchange=renderFinancial;
+  dialog.querySelector('#financialSearch').oninput=renderFinancial;
   dialog.querySelector('.financial-pdf').onclick=()=>printWithDocumentTitle('ABFM-Quotation-Financial-Summary');
   dialog.querySelector('.financial-excel').onclick=async()=>{
     try{
