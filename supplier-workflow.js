@@ -22,7 +22,7 @@ function supplierNoticeTarget(caseRecord) {
   const centsTotal=lines.reduce((sum,line)=>sum+cents(line.rate*line.qty),0);
   if(!lines.length||!lines.every(line=>Number.isFinite(line.rate)&&Number.isFinite(line.qty))||
     !Number.isSafeInteger(centsTotal)||centsTotal<=0)return null;
-  return Math.floor(centsTotal*100/121)/100;
+  return Math.floor(centsTotal*100/116)/100;
 }
 function reviewBoqCorrection(c,user,body,catalog,now=new Date()){
   if(!['abfm','operations'].includes(user.role))throw new StorageError(403,'Only ABFM may review a BOQ correction.');
@@ -90,7 +90,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=[]) {
     if(user.supplier==='Rahati Bayti'&&!manualAttachment)throw new StorageError(400,'Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(clientRates[index]*line.qty),0)/100;
-    const actualDocumentTotal=c.snags.reduce((sum,line,index)=>sum+cents((line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-')?customerRates[index]:rates[index])*line.qty),0)/100;
+    const actualDocumentTotal=total;
     const keys=['date','recipient','address','phone','subject','requester','location','task','response','instructions','notes','payment','remarks','validityDays','deliveryDays','completionDays','scopeResponse','cleaningResponse','rectificationResponse','utilitiesResponse'];
     const details=Object.fromEntries(['detailed','standard'].filter(format=>body.details?.[format]).map(format=>[
       format,Object.fromEntries(keys.filter(key=>typeof body.details[format][key]==='string').map(key=>[key,inputText(body.details[format][key],2000)]))

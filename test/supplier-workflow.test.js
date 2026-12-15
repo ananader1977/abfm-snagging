@@ -9,7 +9,7 @@ const example=()=>({id:'SG-1',step:3,rfq:{instructions:'Visit site'},bids:[],his
   snags:[{ref:'ABFM-1',qty:2,budget:75,rate:121,profit:76}]});
 test('only assigned supplier can submit once with approved ABFM BOQ client prices',()=>{
   const c=example();
-  assert.equal(supplierNoticeTarget(c),200);
+  assert.equal(supplierNoticeTarget(c),208.62);
   const [view]=assignedRecords({cases:[c]},rahati);
   assert.equal(view.items[0].vendorBudget,75);
   assert.equal(assignedRecords({cases:[c],catalog:[{ref:'ABFM-1',budget:84}]},rahati)[0].items[0].vendorBudget,84);
@@ -57,8 +57,8 @@ test('contractor remarks persist on draft and submitted quotation; old replaceme
  assert.deepEqual(assignedRecords({cases:[c]},rahati)[0].quotations[0].contractorRemarks,['Check BOQ reference']);
 });
 
-test('Rahati documents use identical non-BOQ client prices and distinct approved BOQ rates',()=>{
+test('Rahati actual uses non-BOQ actual cost while client uses proposed client price',()=>{
  const c=example();c.snags.push({ref:'NBOQ-001',source:'Non-BOQ',qty:3,rate:500},{ref:'NBOQ-002',source:'Non-BOQ',qty:1,rate:100});
  applySupplierAction(c,rahati,{action:'quote',reference:'RB-MIX',rates:[70,20,10],customerRates:[999,30,0],manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
- assert.deepEqual(c.bids[0].customerRates,[121,30,0]);assert.equal(c.bids[0].total,210);assert.equal(c.bids[0].actualDocumentTotal,230);assert.equal(c.bids[0].customerTotal,332);assert.equal(c.snags[0].rate,121);
+ assert.deepEqual(c.bids[0].customerRates,[121,30,0]);assert.equal(c.bids[0].total,210);assert.equal(c.bids[0].actualDocumentTotal,210);assert.equal(c.bids[0].customerTotal,332);assert.equal(c.snags[0].rate,121);
 });
