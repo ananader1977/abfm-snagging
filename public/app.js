@@ -687,7 +687,7 @@ function buildQuotationWorkbook(data) {
     '_rels/.rels':relationships([[1,'officeDocument','xl/workbook.xml']]),
     'xl/_rels/workbook.xml.rels':relationships([[1,'worksheet','worksheets/sheet1.xml'],[2,'styles','styles.xml']]),
     'xl/workbook.xml':'<workbook xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><workbookPr showObjects="all"/><sheets><sheet name="'+xml(data.sheetName||'Quotation')+'" sheetId="1" r:id="rId1"/></sheets></workbook>',
-    'xl/styles.xml':data.template==='financial'?financialExcelStyles(ns):data.template==='rahati-reference'?rahatiReferenceExcelStyles(ns):data.template==='rfq'?rfqExcelStyles(ns):data.template==='dpw'
+    'xl/styles.xml':data.template==='inspection-client'?clientInspectionExcelStyles(ns):data.template==='financial'?financialExcelStyles(ns):data.template==='rahati-reference'?rahatiReferenceExcelStyles(ns):data.template==='rfq'?rfqExcelStyles(ns):data.template==='dpw'
       ?'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="9"/><name val="Tahoma"/></font><font><b/><sz val="9"/><name val="Tahoma"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf><xf fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf><xf numFmtId="4" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :data.template==='rahati'?'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Tahoma"/></font><font><b/><color rgb="FF08294B"/><sz val="10"/><name val="Tahoma"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC9E3ED"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDFEEF2"/></patternFill></fill></fills><borders count="2"><border/><border><left style="thin"><color rgb="FF91AEBB"/></left><right style="thin"><color rgb="FF91AEBB"/></right><top style="thin"><color rgb="FF91AEBB"/></top><bottom style="thin"><color rgb="FF91AEBB"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="center"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf><xf fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
       :'<styleSheet xmlns="'+ns+'"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF173A63"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf><xf fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment wrapText="1"/></xf><xf numFmtId="4" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="4" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
@@ -736,17 +736,17 @@ function buildQuotationWorkbook(data) {
     const height=data.rowHeights?.[row]??(pictureRows.has(i)?58:Math.min(180,Math.max(18,...line.map((v,j)=>15*Math.ceil(String(v).length/(width[j]||17))))));
     return '<row r="'+row+'" ht="'+height+'" customHeight="1">'+line.map((value,j)=>{
       const ref=String.fromCharCode(65+j)+row;
-      const style=(['dpw','rfq','rahati-reference','financial'].includes(data.template))?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
+      const style=(['dpw','rfq','rahati-reference','financial','inspection-client'].includes(data.template))?(data.styleCells?.[ref]??(typeof value==='number'?2:0)):(bright?(typeof value==='number'?3:1):(typeof value==='number'?2:0));
       if(typeof value==='number')return '<c r="'+ref+'" s="'+style+'"><v>'+value+'</v></c>';
       return '<c r="'+ref+'" s="'+style+'" t="inlineStr"><is><t xml:space="preserve">'+xml(value)+'</t></is></c>';
     }).join('')+'</row>';
   }).join('');
-  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+(['rfq','rahati-reference','financial'].includes(data.template)?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')+'<dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
+  parts['xl/worksheets/sheet1.xml']='<worksheet xmlns="'+ns+'" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+(['rfq','rahati-reference','financial','inspection-client'].includes(data.template)?'<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>':'')+'<dimension ref="A1:'+String.fromCharCode(64+width.length)+data.lines.length+'"/><cols>'+
     width.map((n,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+n+'" customWidth="1"/>').join('')+
     '</cols><sheetData>'+sheetRows+'</sheetData>'+
     (data.merged?.length?'<mergeCells count="'+data.merged.length+'">'+data.merged.map(ref=>'<mergeCell ref="'+ref+'"/>').join('')+'</mergeCells>':'')+
     '<pageMargins left="0.3" right="0.3" top="0.4" bottom="0.4" header="0.2" footer="0.2"/>'+
-    (data.template==='financial'?'<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>':['dpw','rfq','rahati-reference'].includes(data.template)?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
+    (['financial','inspection-client'].includes(data.template)?'<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>':['dpw','rfq','rahati-reference'].includes(data.template)?'<pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/>':'')+
     (data.breaks?.length?'<rowBreaks count="'+data.breaks.length+'" manualBreakCount="'+data.breaks.length+'">'+data.breaks.map(id=>'<brk id="'+id+'" max="16383" man="1"/>').join('')+'</rowBreaks>':'')+
     (drawings.length?'<drawing r:id="rId1"/>':'')+'</worksheet>';
   return quotationZip(parts);
@@ -1104,6 +1104,57 @@ function inspectionReportNumber(c,snag,details=inspectionFields(c)) {
 function inspectionReportFilename(number) {
   return number.replace(/[<>:"/\\|?*\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'');
 }
+function clientInspectionModel(c){
+  const d=inspectionFields(c);
+  const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):String(v||'');
+  const building=[d.tenant||c.tenantName,d.building||c.building,c.site].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' - ');
+  return {building,location:d.location||'',date:date(d.date),engineer:d.engineer||'',lessee:d.lessee||'',ackDate:date(d.ackDate||d.date),remarks:d.remarks||'',items:inspectionItems(c).map((s,i)=>({number:i+1,before:s.before||'',description:[d['location'+i],s.ref,s.description,d['notes'+i]||s.notes,(s.qty!=null?[s.qty,s.unit].filter(v=>v!=null&&v!=='').join(' '):'')].filter(Boolean).join('\n')}))};
+}
+function clientInspectionHtml(c){
+  const m=clientInspectionModel(c),logo=globalThis.brand?.abfm||'abfm.jpg',pages=[];
+  const ack='<table class="client-inspection-ack"><colgroup><col style="width:24%"><col></colgroup><tbody><tr><th colspan="2">LESSEE ACKNOWLEDGEMENT &amp; SIGNATURES</th></tr><tr><td colspan="2">I, '+e(m.lessee||'......................................')+', acknowledge the receipt and inspection of the facility as per the conditions outlined in this document.</td></tr><tr><td>Lessee Name &amp; Signature:</td><td></td></tr><tr><td>Date</td><td>'+e(m.ackDate)+'</td></tr><tr><td>Inspector Name and Signature</td><td>'+e(m.engineer)+'</td></tr>'+(m.remarks?'<tr><td>Remarks</td><td>'+e(m.remarks)+'</td></tr>':'')+'</tbody></table>';
+  for(let offset=0;offset<m.items.length;offset+=4){
+    const rows=m.items.slice(offset,offset+4).map(s=>'<tr><td>'+s.number+'</td><td>'+(s.before?'<img class="inspection-photo" src="'+e(s.before)+'" alt="Inspection photo '+s.number+'">':'')+'</td><td class="client-inspection-description">'+e(s.description)+'</td><td class="inspection-priority"></td></tr>').join('');
+    pages.push('<section class="inspection-sheet client-inspection-reference"><table class="client-inspection-letterhead"><colgroup><col style="width:15%"><col style="width:32%"><col style="width:15%"><col style="width:38%"></colgroup><tbody><tr><td class="client-inspection-logo"><img src="'+e(logo)+'" alt="Al Bonian FM"></td><th colspan="3" id="inspection-title-'+pages.length+'">EOL FACILITY INSPECTION REPORT</th></tr><tr><th>Building Name</th><td>'+e(m.building)+'</td><th>Location</th><td>'+e(m.location)+'</td></tr><tr><th>Survey Date</th><td>'+e(m.date)+'</td><th>Inspector</th><td>'+e(m.engineer)+'</td></tr></tbody></table><table class="client-inspection-grid"><colgroup><col style="width:15%"><col style="width:39%"><col style="width:31%"><col style="width:15%"></colgroup><thead><tr><th>SL.NO</th><th>Area / Photo Graph</th><th>Location / Comment / BOQ/Work Description</th><th>Priority</th></tr></thead><tbody>'+rows+'</tbody></table>'+(offset+4>=m.items.length?ack:'')+'</section>');
+  }
+  return pages.join('');
+}
+async function clientInspectionWorkbookData(c){
+ const m=clientInspectionModel(c),data={template:'inspection-client',sheetName:'Inspection Report',lines:[],pictures:[],width:[16,42,35,16],classNames:new Set(),merged:[],styleCells:{},rowHeights:{},breaks:[]};
+ const row=(values,style,height)=>{const n=data.lines.push(Array.from({length:4},(_,i)=>values[i]??''));data.rowHeights[n]=height;for(let i=0;i<4;i++)data.styleCells[String.fromCharCode(65+i)+n]=style;return n;};
+ const merge=(n,a,b)=>data.merged.push(a+n+':'+b+n);
+ const full=(value,style,height)=>{const n=row([value],style,height);merge(n,'A','D');return n;};
+ async function picture(source,n,col,w,h,description){
+   if(!source)return;
+   const img=new Image();img.src=source;await img.decode();
+   const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight),canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale*2));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale*2));canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+   data.pictures.push({row:n-1,column:col,source:canvas.toDataURL('image/png'),cx:Math.round(canvas.width*9525/2),cy:Math.round(canvas.height*9525/2),description});
+ }
+ for(let offset=0;offset<m.items.length;offset+=4){
+   if(offset)data.breaks.push(data.lines.length);
+   const title=row(['','EOL FACILITY INSPECTION REPORT'],1,44);merge(title,'B','D');await picture(globalThis.brand?.abfm||'abfm.jpg',title,0,88,53,'Al Bonian FM');
+   row(['Building Name',m.building,'Location',m.location],2,32);
+   row(['Survey Date',m.date,'Inspector',m.engineer],2,22);
+   row(['SL.NO','Area / Photo Graph','Location / Comment / BOQ/Work Description','Priority'],3,31);
+   for(const item of m.items.slice(offset,offset+4)){
+     const n=row([item.number,'',item.description,''],4,Math.min(409,Math.max(75,12*item.description.split('\n').reduce((s,l)=>s+Math.max(1,Math.ceil(l.length/35)),0))));
+     data.styleCells['D'+n]=5;await picture(item.before,n,1,275,94,'Inspection photo '+item.number);
+   }
+ }
+ full('LESSEE ACKNOWLEDGEMENT & SIGNATURES',6,25);
+ full('I, '+(m.lessee||'......................................')+', acknowledge the receipt and inspection of the facility as per the conditions outlined in this document.',7,32);
+ for(const [label,value] of [['Lessee Name & Signature:',''],['Date',m.ackDate],['Inspector Name and Signature',m.engineer],...(m.remarks?[['Remarks',m.remarks]]:[])]){
+   const n=row([label,value],7,29);merge(n,'B','D');
+ }
+ return data;
+}
+function clientInspectionExcelStyles(ns){
+ const font=(size,bold=false,white=false)=>'<font>'+(bold?'<b/>':'')+(white?'<color rgb="FFFFFFFF"/>':'')+'<sz val="'+size+'"/><name val="Arial"/></font>';
+ const fill=color=>'<fill><patternFill patternType="solid"><fgColor rgb="'+color+'"/><bgColor indexed="64"/></patternFill></fill>';
+ const border='<border>'+['left','right','top','bottom'].map(n=>'<'+n+' style="thin"><color rgb="FF000000"/></'+n+'>').join('')+'<diagonal/></border>';
+ const xf=(font,fill,align)=>'<xf xfId="0" fontId="'+font+'" fillId="'+fill+'" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>';
+ return '<styleSheet xmlns="'+ns+'"><fonts count="4">'+font(10)+font(18,true)+font(10,true)+font(10,false,true)+'</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FFC4C4C4')+fill('FFFFD966')+fill('FF061B54')+'</fills><borders count="2"><border/>'+border+'</borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8">'+[xf(0,0,'left'),xf(1,0,'center'),xf(2,2,'left'),xf(2,2,'center'),xf(0,2,'center'),xf(0,3,'center'),xf(3,4,'left'),xf(0,0,'left')].join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+}
 function inspectionWorkbookData(c,snag) {
   const details=inspectionFields(c);
   const sheetName=snag?'Snag Report':'Inspection Report';
@@ -1130,6 +1181,7 @@ function inspectionWorkbookData(c,snag) {
   return {sheetName,lines,pictures,classNames,width:[8,30,25,60,10,12,14]};
 }
 function inspectionReport(c,rfq=false,snag=false) {
+  if(!rfq&&!snag)return clientInspectionHtml(c);
   const details=inspectionFields(c);
   const reportNumber=inspectionReportNumber(c,snag,details);
   const date=details.date.split('-').reverse().join('/');
@@ -1442,7 +1494,7 @@ function report(c,type,selectedRahatiBid) {
     };
   }
   if(inspectionExport){
-    dialog.querySelector('.excel').onclick=()=>downloadExcelFile(inspectionWorkbookData(c,snag),inspectionReportFilename(inspectionReportNumber(c,snag)));
+    dialog.querySelector('.excel').onclick=async event=>{const control=event.currentTarget;control.disabled=true;try{downloadExcelFile(snag?inspectionWorkbookData(c,true):await clientInspectionWorkbookData(c),inspectionReportFilename(inspectionReportNumber(c,snag)));}catch(error){alert('Inspection Excel export failed: '+error.message);}finally{control.disabled=false;}};
   }
   if(quote){
     dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotationFields(c,tenant).reference+'-'+(tenant?'Tenant':'DP-World')+'-Quotation',c,tenant);
