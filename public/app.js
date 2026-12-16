@@ -1059,6 +1059,7 @@ function openAssignedSnagEditor(c,snag,index){
     '<div class="snag-edit-inline-fields"><label>Qty<input name="qty" type="number" required min=".01" max="100000000" step=".01" value="'+e(snag.qty??'')+'"></label>'+
     '<label>Unit<input name="unit" type="text" required maxlength="100" value="'+e(snag.unit||'')+'"></label></div>'+
     '<label>Observation / recommended work<textarea name="notes" maxlength="5000">'+e(snag.notes||'')+'</textarea></label>'+
+    '<div class="snag-existing-photos">'+[['Before',snag.before],['After',snag.after]].filter(([,src])=>typeof src==='string'&&/^data:image\//.test(src)).map(([label,src])=>'<div><strong>'+label+' photo</strong><img src="'+e(src)+'" alt="'+label+' snag photo"><a class="snag-photo-download" href="'+e(src)+'" download="'+e(c.id+'-'+(index+1)+'-'+label.toLowerCase()+'.'+(src.startsWith('data:image/png')?'png':src.startsWith('data:image/webp')?'webp':'jpg'))+'">Download '+label.toLowerCase()+' photo</a></div>').join('')+'</div>'+
     '<p class="error" role="alert"></p><button type="submit">Save changes</button> <button class="secondary cancel-snag-edit" type="button">Cancel</button></form>';
   const formElement=dialog.querySelector('form');
   const error=dialog.querySelector('[role="alert"]');
@@ -1117,16 +1118,16 @@ function inspectionWorkbookData(c,snag) {
     ['Task ID',details.task||c.inspection||c.id],
     ['Inspector',details.engineer||''],
     [],
-    ['No.','Before Photo','BOQ Reference','Scope','Location','Observation / Recommended Work','Qty','Unit'],
+    ['Sl.No','Photo','BOQ Reference Number','Description','Qty','Unit','Priority'],
   ];
   const classNames=new Set([lines.length]),pictures=[];
   inspectionItems(c).forEach((item,index)=>{
     if(/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(item.before||'')){
       pictures.push({row:lines.length,column:1,source:item.before,description:'Before photo '+(index+1)});
     }
-    lines.push([index+1,'',item.ref||'',item.description||'',details['location'+index]||'',details['notes'+index]||item.notes||'',item.qty??'',item.unit||'']);
+    lines.push([index+1,'',item.ref||'',[details['location'+index],item.description,details['notes'+index]||item.notes].filter(Boolean).join('\n'),item.qty??'',item.unit||'','']);
   });
-  return {sheetName,lines,pictures,classNames,width:[20,59,25,55,27,60,11,12]};
+  return {sheetName,lines,pictures,classNames,width:[8,30,25,60,10,12,14]};
 }
 function inspectionReport(c,rfq=false,snag=false) {
   const details=inspectionFields(c);
@@ -1135,9 +1136,10 @@ function inspectionReport(c,rfq=false,snag=false) {
   const ackDate=details.ackDate.split('-').reverse().join('/');
   const logo = globalThis.brand?.abfm || 'abfm.jpg';
   const observations=inspectionItems(c).map((snag,i)=>({...snag,location:details['location'+i],notes:details['notes'+i]}));
+  const perPage=rfq?2:4;
   const pages = [];
-  for (let offset = 0; offset < observations.length; offset += 2) {
-    pages.push(observations.slice(offset, offset + 2));
+  for (let offset = 0; offset < observations.length; offset += perPage) {
+    pages.push(observations.slice(offset, offset + perPage));
   }
   const acknowledgement = '<section class="inspection-signatures"><h3>1. LESSEE ACKNOWLEDGEMENT &amp; SIGNATURES</h3>'+
     (details.remarks?'<p class="inspection-comment"><strong>Remarks:</strong> '+e(details.remarks)+'</p>':'')+
@@ -1147,10 +1149,10 @@ function inspectionReport(c,rfq=false,snag=false) {
     '<div class="inspection-signature-grid"><div><strong>Al Bonian FM</strong><p>'+e(details.engineer||'')+'</p><span>Signature: ____________________</span><span>Date: ______________</span></div>'+
     '<div><strong>Authorized Signatory</strong><span>Signature: ____________________</span><span>Date: ______________</span></div></div></section>';
   return pages.map((page,index)=>{
-    const observationRows = page.map((s,i)=>'<tr><td>'+(index*2+i+1)+'</td><td>'+
+    const observationRows = page.map((s,i)=>'<tr><td>'+(index*perPage+i+1)+'</td><td>'+
       (s.before ? '<img class="inspection-photo" src="'+e(s.before)+'" alt="Inspection photograph for '+e(s.location)+'">' : '')+
-      '</td><td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+[s.ref,s.description,s.notes].filter(Boolean).map(e).join('<br>')+'</div></td>'+
-      '<td>'+e(s.qty??'')+'</td><td>'+e(s.unit||'')+'</td></tr>').join('');
+      '</td>'+(rfq?'':'<td class="inspection-boq-ref">'+e(s.ref||'')+'</td>')+'<td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+(rfq?[s.ref,s.description,s.notes]:[s.description,s.notes]).filter(Boolean).map(e).join('<br>')+'</div></td>'+
+      '<td>'+e(s.qty??'')+'</td><td>'+e(s.unit||'')+'</td>'+(rfq?'':'<td class="inspection-priority"></td>')+'</tr>').join('');
     const rfqNote=rfq?'<div class="inspection-rfq-notes">'+
       (c.rfq?.deadline?'<p><strong>Quotation deadline:</strong> '+e(c.rfq.deadline)+'</p>':'')+
       (c.rfq?.instructions?'<p><strong>Site instructions:</strong> '+e(c.rfq.instructions)+'</p>':'')+
@@ -1161,8 +1163,8 @@ function inspectionReport(c,rfq=false,snag=false) {
       '<div class="inspection-meta"><div><strong>Building Name:</strong> '+e(details.building)+'</div><div><strong>Case Reference:</strong> '+e(caseLabel(c))+'</div>'+(!rfq?'<div><strong>Report No.:</strong> '+e(reportNumber)+'</div>':'')+'<div><strong>Tenant Name:</strong> '+e(details.tenant||'–')+'</div><div><strong>Location:</strong> '+e(details.location)+'</div>'+
       '<div><strong>Survey Date:</strong> '+e(date)+'</div><div><strong>Task ID:</strong> '+e(details.task||c.inspection||c.id)+'</div><div><strong>Inspector:</strong> '+e(details.engineer)+'</div>'+
       '<div class="inspection-count">Composed of '+pages.length+(pages.length===1?' Page':' Pages')+'</div></div>'+
-      '<table class="inspection-table '+(rfq?'rfq-table':'')+'"><colgroup><col><col><col><col><col></colgroup>'+
-      '<thead><tr><th scope="col">No</th><th scope="col">Area / Photograph</th><th scope="col">Location / Comment / Concern</th><th scope="col">Qty</th><th scope="col">Unit</th></tr></thead>'+
+      '<table class="inspection-table '+(rfq?'rfq-table':'client-inspection-table')+'"><colgroup>'+('<col>'.repeat(rfq?5:7))+'</colgroup>'+
+      '<thead><tr>'+ (rfq?['No','Area / Photograph','Location / Comment / Concern','Qty','Unit']:['Sl.No','Photo','BOQ Reference Number','Description','Qty','Unit','Priority']).map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead>'+
       '<tbody>'+observationRows+'</tbody></table>'+(index===pages.length-1?(rfq?rfqNote:'')+acknowledgement:'')+'</section>';
   }).join('');
 }
