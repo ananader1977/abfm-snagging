@@ -824,3 +824,12 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 .client-inspection-reference .client-inspection-qty{font-weight:600;overflow-wrap:anywhere}
 .client-inspection-reference .client-inspection-ack th{letter-spacing:.2px}
 @media print{.client-inspection-reference .client-inspection-letterhead tr:first-child th{font-size:15pt}.client-inspection-reference .client-inspection-description{line-height:1.15}}
+
+/* White inspection report cells in preview and printed PDF. */
+.client-inspection-reference .client-inspection-letterhead,
+.client-inspection-reference .client-inspection-letterhead th,
+.client-inspection-reference .client-inspection-letterhead td,
+.client-inspection-reference .client-inspection-grid,
+.client-inspection-reference .client-inspection-grid th,
+.client-inspection-reference .client-inspection-grid td,
+.client-inspection-reference .client-inspection-grid .inspection-priority{background:#fff}
