@@ -53,10 +53,11 @@ function snapshotOf(state){
 function stateSaveBody(path,revision,state,base){
   if(!['/api/state','/api/operations-state'].includes(path)||!base)return {revision,state};
   const changed=[],ids=new Set(state.cases.map(c=>c.id));
-  if([...base.cases.keys()].some(id=>!ids.has(id)))return {revision,state};
+  if([...base.cases.keys()].some(id=>!ids.has(id)))throw Error('Use the case deletion control to remove records.');
   for(const record of state.cases){
     const original=base.cases.get(record.id);
     if(JSON.stringify(record)===original)continue;
+    if(record.summaryOnly)throw Error('Open the case before editing its details.');
     const prior=original?JSON.parse(original):null;
     // An inspection addition needs only the new line and its activity entry.
     if(prior?.step===1&&record.snags.length===prior.snags.length+1&&
@@ -90,7 +91,7 @@ function acceptState(result,redraw=true){
     }
   }
   revision=result.revision;
-  selected=cases.some(c=>c.id===selected)?selected:cases[0]?.id;
+  if(selected&&!cases.some(c=>c.id===selected))selected=undefined;
   if(redraw){formEdited=false;render();}
 }
 async function save(path='/api/state',data={cases,catalog},redraw=true){
@@ -103,25 +104,48 @@ async function save(path='/api/state',data={cases,catalog},redraw=true){
       result=await stateRequest(path,'PUT',stateSaveBody(path,revision,data,savedSnapshot));
     }catch(error){
       if(error.status!==409||path!=='/api/state'||!savedSnapshot)throw error;
-      const latest=await stateRequest(path);
+      const latest=await stateRequest(path+'?view=cases&case='+encodeURIComponent(selected||''));
       if(latest.revision===revision)throw error;
       const merged=mergeCaseSave(savedSnapshot,data,latest.state);
       if(!merged)throw Error('The same case or its BOQ changed. Keep a copy of your edits, then select Refresh live records and review the latest version before submitting.');
       result=await stateRequest(path,'PUT',stateSaveBody(path,latest.revision,merged,snapshotOf(latest.state)));
     }
-    acceptState(result,redraw);
+    // Keep only the selected full record after a write; the next list request is compact.
+    acceptState(compactWriteResult(result),redraw);
     const failed=(result.notifications||[]).filter(item=>item.status!=='sent');
     $('syncStatus').textContent=failed.length
       ?'Saved to the server. Email notification needs attention: '+failed.map(item=>item.event.replaceAll('-',' ')).join(', ')+'.'
       :'Saved to the server.';
   }finally{writePending=false;}
 }
-let refreshPending=false;
+function compactWriteResult(result){
+  if(!result.state||result.caseView)return result;
+  return {...result,state:{...result.state,cases:result.state.cases.map(c=>c.id===selected?c:caseSummary(c))}};
+}
+function caseSummary(c){
+  const keys=['id','reference','tenantName','building','site','client','contact','request','quotationReference','inspection','reinstatement','order','ordered','step'];
+  return {...Object.fromEntries(keys.filter(k=>typeof c[k]==='string'||typeof c[k]==='number').map(k=>[k,c[k]])),summaryOnly:true,searchTerms:[...(c.snags||[]).flatMap(s=>[s.ref,s.description,s.notes]),...(c.bids||[]).flatMap(b=>[b.reference,b.supplier]),...(c.history||[]).map(h=>h.event)].filter(v=>typeof v==='string').join(' ')};
+}
+let refreshPending=false,detailRequest=0;
+async function openCaseDetails(id){
+  const token=++detailRequest;
+  try{
+    const result=await stateRequest('/api/state?view=cases&case='+encodeURIComponent(id));
+    if(token!==detailRequest||selected!==id||writePending)return;
+    if(result.revision<revision)return;
+    acceptState(result);
+  }catch(error){
+    if(token===detailRequest&&selected===id){
+      $('detail').innerHTML='<article><p class="error">'+e(error.message)+'</p><button id="retryCase">Retry loading case</button></article>';
+      $('retryCase').onclick=()=>openCaseDetails(id);
+    }
+  }
+}
 async function refreshState(force=false){
   if(writePending||refreshPending)return;
   refreshPending=true;
   try{
-    const result=await stateRequest(!force&&revision!==null?'/api/state?revision='+revision:'/api/state');
+    const result=await stateRequest('/api/state?view=cases'+(selected?'&case='+encodeURIComponent(selected):'')+(!force&&revision!==null?'&revision='+revision:''));
     if(!result.unchanged&&!writePending&&(force||revision===null||result.revision>revision))acceptState(result);
     $('syncStatus').textContent='Connected to the server.';
   }finally{refreshPending=false;}
@@ -237,7 +261,7 @@ async function readPhoto(file) {
   throw Error('This photo could not be compressed to 250 KB. Choose a smaller photo.');
 }
 
-const photo = (src,label) => src ? '<figure><img src="'+e(src)+'" alt="'+label+'"><figcaption>'+label+'</figcaption></figure>' : '';
+const photo = (src,label) => src ? '<figure><img loading="lazy" decoding="async" src="'+e(src)+'" alt="'+e(label)+'"><figcaption>'+e(label)+'</figcaption></figure>' : '';
 const upload = (name,label) => '<div class="photo-input-options"><label>'+e(label)+' · Upload from device<input type="file" name="'+e(name)+'" accept="image/jpeg,image/png,image/webp"></label><label>'+e(label)+' · Take photo<input type="file" name="'+e(name)+'Camera" accept="image/jpeg,image/png,image/webp" capture="environment"></label></div>';
 const selectedPhoto = (values,name) => values[name+'Camera']?.size ? values[name+'Camera'] : values[name];
 const rows = (head,data) => '<div class="wide"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
@@ -1631,7 +1655,7 @@ function caseSearchText(c){
   const historyTerms=(c.history||[]).map(item=>item.event);
   return [c.id,c.reference,c.tenantName,c.building,c.site,c.client,c.contact,c.request,
     c.quotationReference,c.inspection,c.reinstatement,c.order,c.ordered,steps[c.step],
-    ...snagTerms,...quoteTerms,...historyTerms].filter(Boolean).join(' ').toLocaleLowerCase();
+    c.searchTerms,...snagTerms,...quoteTerms,...historyTerms].filter(Boolean).join(' ').toLocaleLowerCase();
 }
 function casePageSize(){
   const columns=Number.parseInt(getComputedStyle($('cases')).getPropertyValue('--case-columns'),10)||5;
@@ -1650,7 +1674,7 @@ function render() {
   casePage=Math.max(0,Math.min(casePage,pageCount-1));
   const start=casePage*pageSize,pageCases=visible.slice(start,start+pageSize);
   $('cases').innerHTML=visible.length?pageCases.map(({c})=>'<div class="case-row">'+(operationsMode?'':'<label class="case-select"><input type="checkbox" value="'+e(c.id)+'" '+(markedForDeletion.has(c.id)?'checked':'')+' aria-label="Select '+e(caseLabel(c))+' for deletion">Delete</label>')+'<button type="button" class="secondary" data-stage="'+e(steps[c.step])+'" data-case-id="'+e(c.id)+'" '+(selected===c.id?'aria-current="true"':'')+'>'+e([c.id,c.tenantName,c.building,c.site,steps[c.step]].filter(Boolean).filter((value,index,array)=>array.indexOf(value)===index).join(' · '))+'</button></div>').join(''):'<p class="meta case-empty">No cases match these search filters.</p>';
-  $('cases').onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button)return;selected=button.dataset.caseId;render();};
+  $('cases').onclick=event=>{const button=event.target.closest?.('button[data-case-id]');if(!button||writePending)return;selected=button.dataset.caseId;formEdited=false;render();};
   document.querySelectorAll('.case-select input').forEach(box=>box.onchange=()=>{box.checked?markedForDeletion.add(box.value):markedForDeletion.delete(box.value);render();});
   const pagination=$('casePagination');
   if(visible.length){
@@ -1671,7 +1695,7 @@ function render() {
     deleteButton.disabled=true;
     try{
       const result=await stateRequest('/api/delete-cases','PUT',{revision,caseIds:ids});
-      markedForDeletion.clear();acceptState(result);
+      markedForDeletion.clear();acceptState(compactWriteResult(result));
       $('syncStatus').textContent='Deleted '+ids.length+' case(s) and unreferenced attachments.';
     }catch(error){$('syncStatus').textContent=error.message;}
     finally{deleteButton.disabled=false;render();}
@@ -1703,6 +1727,7 @@ function render() {
       log(item,'Client request registered'); cases.push(item); selected=id;
     }); return;
   }
+  if(c.summaryOnly){$('detail').innerHTML='<article><p role="status">Loading case details…</p></article>';openCaseDetails(c.id);return;}
   const earlyInspection=c.step===0||c.step===1;
   const locked=operationsMode&&[3,9].includes(c.step);
   let panel='';
@@ -1795,14 +1820,14 @@ function render() {
     writePending=true;control.disabled=true;
     try{
       const result=await stateRequest('/api/boq-correction-review','PUT',{caseId:c.id,revision,decision:values.decision,reason:values.reason});
-      acceptState(result);$('syncStatus').textContent='BOQ correction decision saved.';
+      acceptState(compactWriteResult(result));$('syncStatus').textContent='BOQ correction decision saved.';
     }catch(error){$('error').textContent=error.message;}
     finally{writePending=false;control.disabled=false;}
   };
   const propertyForm=$('propertyDetails');
   if(propertyForm)propertyForm.onsubmit=async event=>{
     event.preventDefault();if(writePending)return;writePending=true;const control=propertyForm.querySelector('button');control.disabled=true;
-    try{const values=Object.fromEntries(new FormData(propertyForm));const result=await stateRequest('/api/case-metadata','PUT',{caseId:c.id,revision,values});acceptState(result);$('syncStatus').textContent='Property details saved.';}
+    try{const values=Object.fromEntries(new FormData(propertyForm));const result=await stateRequest('/api/case-metadata','PUT',{caseId:c.id,revision,values});acceptState(compactWriteResult(result));$('syncStatus').textContent='Property details saved.';}
     catch(error){$('error').textContent=error.message;}finally{writePending=false;control.disabled=false;}
   };
   bind('caseInformation',values=>{

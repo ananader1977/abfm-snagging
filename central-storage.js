@@ -199,6 +199,18 @@ class CentralStorage {
     await db.query('SELECT pg_advisory_xact_lock(73374021)');
     await db.query(setupSql);
   });}
+  async getCaseView(caseId,knownRevision=null){
+    if(Number.isSafeInteger(knownRevision)){
+      const {rows:[version]}=await this.pool.query('SELECT revision FROM snagging_state WHERE singleton');
+      if(Number(version.revision)===knownRevision)return {revision:knownRevision,unchanged:true};
+    }
+    const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
+    const keys=['id','reference','tenantName','building','site','client','contact','request','quotationReference','inspection','reinstatement','order','ordered','step'];
+    const records=row.document.cases.map(c=>({...Object.fromEntries(keys.filter(k=>typeof c[k]==='string'||typeof c[k]==='number').map(k=>[k,c[k]])),summaryOnly:true,searchTerms:[...(c.snags||[]).flatMap(s=>[s.ref,s.description,s.notes]),...(c.bids||[]).flatMap(b=>[b.reference,b.supplier]),...(c.history||[]).map(h=>h.event)].filter(v=>typeof v==='string').join(' ')}));
+    const chosen=caseId&&row.document.cases.find(c=>c.id===caseId);
+    if(chosen)records[records.findIndex(c=>c.id===caseId)]=await hydrate(this.pool,chosen);
+    return {revision:Number(row.revision),state:{cases:records,catalog:row.document.catalog},caseView:true};
+  }
   async get(knownRevision=null){
     if(Number.isSafeInteger(knownRevision)){
       const {rows:[version]}=await this.pool.query('SELECT revision FROM snagging_state WHERE singleton');

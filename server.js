@@ -255,7 +255,7 @@ function requestRole(req,pathname){
   if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/supplier'))return 'rahati';
   if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/operations'))return 'operations';
   if(['/supplier','/supplier.js','/api/assigned','/api/supplier-action'].includes(pathname))return 'rahati';
-  if(pathname==='/api/boq-correction-review'&&refererPath.startsWith('/operations'))return 'operations';
+  if(['/api/boq-correction-review','/api/case-metadata'].includes(pathname)&&refererPath.startsWith('/operations'))return 'operations';
   if(['/operations','/operations.js','/api/operations-state','/api/operations-action','/api/operations-rahati-search'].includes(pathname))return 'operations';
   return 'abfm';
 }
@@ -359,6 +359,10 @@ async function stateApi(req,res,pathname,session){
   const revisionParam=new URL(req.url,'http://localhost').searchParams.get('revision');
   const knownRevision=revisionParam!==null&&/^\d+$/.test(revisionParam)?Number(revisionParam):null;
   const caseMetadata=pathname==='/api/case-metadata'&&req.method==='PUT';
+  const viewParams=new URL(req.url,'http://localhost').searchParams;
+  if(req.method==='GET'&&viewParams.get('view')==='cases'&&((pathname==='/api/state'&&identity.role==='abfm')||(operationsState&&identity.role==='operations'))){
+    return respondJson(res,200,await storage.getCaseView(viewParams.get('case'),knownRevision));
+  }
   if(caseMetadata&&!['abfm','operations'].includes(identity.role))return respondJson(res,403,{error:'Only Admin and Operations can update location details.'});
   const correctionReview=pathname==='/api/boq-correction-review'&&req.method==='PUT';
   if(operationsState&&identity.role!=='operations')return respondJson(res,403,{error:'Operations account required.'});
