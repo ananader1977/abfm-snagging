@@ -1113,22 +1113,22 @@ function clientInspectionModel(c){
   const d=inspectionFields(c);
   const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.split('-').reverse().join('/'):String(v||'');
   const building=[d.tenant||c.tenantName,d.building||c.building,c.site].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(' - ');
-  return {building,location:d.location||'',date:date(d.date),engineer:d.engineer||'',lessee:d.lessee||'',ackDate:date(d.ackDate||d.date),remarks:d.remarks||'',items:inspectionItems(c).map((s,i)=>({number:i+1,before:s.before||'',description:[d['location'+i],s.ref,s.description,d['notes'+i]||s.notes,(s.qty!=null?[s.qty,s.unit].filter(v=>v!=null&&v!=='').join(' '):'')].filter(Boolean).join('\n')}))};
+  return {building,location:d.location||'',date:date(d.date),engineer:d.engineer||'',lessee:d.lessee||'',ackDate:date(d.ackDate||d.date),remarks:d.remarks||'',items:inspectionItems(c).map((s,i)=>({number:i+1,before:s.before||'',description:[d['location'+i],s.ref,s.description,d['notes'+i]||s.notes].filter(Boolean).join('\n'),qtyUnit:s.qty!=null?[s.qty,s.unit].filter(v=>v!=null&&v!=='').join(' '):''}))};
 }
 function clientInspectionHtml(c){
   const m=clientInspectionModel(c),logo=globalThis.brand?.abfm||'abfm.jpg',pages=[];
   const ack='<table class="client-inspection-ack"><colgroup><col style="width:24%"><col></colgroup><tbody><tr><th colspan="2">LESSEE ACKNOWLEDGEMENT &amp; SIGNATURES</th></tr><tr><td colspan="2">I, '+e(m.lessee||'......................................')+', acknowledge the receipt and inspection of the facility as per the conditions outlined in this document.</td></tr><tr><td>Lessee Name &amp; Signature:</td><td></td></tr><tr><td>Date</td><td>'+e(m.ackDate)+'</td></tr><tr><td>Inspector Name and Signature</td><td>'+e(m.engineer)+'</td></tr>'+(m.remarks?'<tr><td>Remarks</td><td>'+e(m.remarks)+'</td></tr>':'')+'</tbody></table>';
   for(let offset=0;offset<m.items.length;offset+=4){
-    const rows=m.items.slice(offset,offset+4).map(s=>'<tr><td>'+s.number+'</td><td>'+(s.before?'<img class="inspection-photo" src="'+e(s.before)+'" alt="Inspection photo '+s.number+'">':'')+'</td><td class="client-inspection-description">'+e(s.description)+'</td><td class="inspection-priority"></td></tr>').join('');
-    pages.push('<section class="inspection-sheet client-inspection-reference"><table class="client-inspection-letterhead"><colgroup><col style="width:15%"><col style="width:32%"><col style="width:15%"><col style="width:38%"></colgroup><tbody><tr><td class="client-inspection-logo"><img src="'+e(logo)+'" alt="Al Bonian FM"></td><th colspan="3" id="inspection-title-'+pages.length+'">EOL FACILITY INSPECTION REPORT</th></tr><tr><th>Building Name</th><td>'+e(m.building)+'</td><th>Location</th><td>'+e(m.location)+'</td></tr><tr><th>Survey Date</th><td>'+e(m.date)+'</td><th>Inspector</th><td>'+e(m.engineer)+'</td></tr></tbody></table><table class="client-inspection-grid"><colgroup><col style="width:15%"><col style="width:39%"><col style="width:31%"><col style="width:15%"></colgroup><thead><tr><th>SL.NO</th><th>Area / Photo Graph</th><th>Location / Comment / BOQ/Work Description</th><th>Priority</th></tr></thead><tbody>'+rows+'</tbody></table>'+(offset+4>=m.items.length?ack:'')+'</section>');
+    const rows=m.items.slice(offset,offset+4).map(s=>'<tr><td>'+s.number+'</td><td>'+(s.before?'<img class="inspection-photo" src="'+e(s.before)+'" alt="Inspection photo '+s.number+'">':'')+'</td><td class="client-inspection-description">'+e(s.description)+'</td><td class="inspection-priority"></td><td class="client-inspection-qty">'+e(s.qtyUnit)+'</td></tr>').join('');
+    pages.push('<section class="inspection-sheet client-inspection-reference"><table class="client-inspection-letterhead"><colgroup><col style="width:15%"><col style="width:32%"><col style="width:15%"><col style="width:38%"></colgroup><tbody><tr><td class="client-inspection-logo"><img src="'+e(logo)+'" alt="Al Bonian FM"></td><th colspan="3" id="inspection-title-'+pages.length+'">EOL FACILITY INSPECTION REPORT</th></tr><tr><th>Building Name</th><td>'+e(m.building)+'</td><th>Location</th><td>'+e(m.location)+'</td></tr><tr><th>Survey Date</th><td>'+e(m.date)+'</td><th>Inspector</th><td>'+e(m.engineer)+'</td></tr></tbody></table><table class="client-inspection-grid"><colgroup><col style="width:7%"><col style="width:35%"><col style="width:39%"><col style="width:9%"><col style="width:10%"></colgroup><thead><tr><th>SL.NO</th><th>Area / Photo Graph</th><th>Location / Comment / BOQ/Work Description</th><th>Priority</th><th>Qty/Unit</th></tr></thead><tbody>'+rows+'</tbody></table>'+(offset+4>=m.items.length?ack:'')+'</section>');
   }
   return pages.join('');
 }
 async function clientInspectionWorkbookData(c){
- const m=clientInspectionModel(c),data={template:'inspection-client',sheetName:'Inspection Report',lines:[],pictures:[],width:[16,42,35,16],classNames:new Set(),merged:[],styleCells:{},rowHeights:{},breaks:[]};
- const row=(values,style,height)=>{const n=data.lines.push(Array.from({length:4},(_,i)=>values[i]??''));data.rowHeights[n]=height;for(let i=0;i<4;i++)data.styleCells[String.fromCharCode(65+i)+n]=style;return n;};
+ const m=clientInspectionModel(c),data={template:'inspection-client',sheetName:'Inspection Report',lines:[],pictures:[],width:[12,42,40,13,15],classNames:new Set(),merged:[],styleCells:{},rowHeights:{},breaks:[]};
+ const row=(values,style,height)=>{const n=data.lines.push(Array.from({length:5},(_,i)=>values[i]??''));data.rowHeights[n]=height;for(let i=0;i<5;i++)data.styleCells[String.fromCharCode(65+i)+n]=style;return n;};
  const merge=(n,a,b)=>data.merged.push(a+n+':'+b+n);
- const full=(value,style,height)=>{const n=row([value],style,height);merge(n,'A','D');return n;};
+ const full=(value,style,height)=>{const n=row([value],style,height);merge(n,'A','E');return n;};
  async function picture(source,n,col,w,h,description){
    if(!source)return;
    const img=new Image();img.src=source;await img.decode();
@@ -1137,19 +1137,19 @@ async function clientInspectionWorkbookData(c){
  }
  for(let offset=0;offset<m.items.length;offset+=4){
    if(offset)data.breaks.push(data.lines.length);
-   const title=row(['','EOL FACILITY INSPECTION REPORT'],1,44);merge(title,'B','D');await picture(globalThis.brand?.abfm||'abfm.jpg',title,0,88,53,'Al Bonian FM');
-   row(['Building Name',m.building,'Location',m.location],2,32);
-   row(['Survey Date',m.date,'Inspector',m.engineer],2,22);
-   row(['SL.NO','Area / Photo Graph','Location / Comment / BOQ/Work Description','Priority'],3,31);
+   const title=row(['','EOL FACILITY INSPECTION REPORT'],1,44);merge(title,'B','E');await picture(globalThis.brand?.abfm||'abfm.jpg',title,0,75,48,'Al Bonian FM');
+   const meta1=row(['Building Name',m.building,'Location',m.location],2,32);merge(meta1,'D','E');
+   const meta2=row(['Survey Date',m.date,'Inspector',m.engineer],2,22);merge(meta2,'D','E');
+   row(['SL.NO','Area / Photo Graph','Location / Comment / BOQ/Work Description','Priority','Qty/Unit'],3,31);
    for(const item of m.items.slice(offset,offset+4)){
-     const n=row([item.number,'',item.description,''],4,Math.min(409,Math.max(75,12*item.description.split('\n').reduce((s,l)=>s+Math.max(1,Math.ceil(l.length/35)),0))));
+     const n=row([item.number,'',item.description,'',item.qtyUnit],4,Math.min(409,Math.max(75,12*item.description.split('\n').reduce((s,l)=>s+Math.max(1,Math.ceil(l.length/35)),0))));
      data.styleCells['D'+n]=5;await picture(item.before,n,1,275,94,'Inspection photo '+item.number);
    }
  }
  full('LESSEE ACKNOWLEDGEMENT & SIGNATURES',6,25);
  full('I, '+(m.lessee||'......................................')+', acknowledge the receipt and inspection of the facility as per the conditions outlined in this document.',7,32);
  for(const [label,value] of [['Lessee Name & Signature:',''],['Date',m.ackDate],['Inspector Name and Signature',m.engineer],...(m.remarks?[['Remarks',m.remarks]]:[])]){
-   const n=row([label,value],7,29);merge(n,'B','D');
+   const n=row([label,value],7,35);merge(n,'B','E');
  }
  return data;
 }
@@ -1158,7 +1158,7 @@ function clientInspectionExcelStyles(ns){
  const fill=color=>'<fill><patternFill patternType="solid"><fgColor rgb="'+color+'"/><bgColor indexed="64"/></patternFill></fill>';
  const border='<border>'+['left','right','top','bottom'].map(n=>'<'+n+' style="thin"><color rgb="FF000000"/></'+n+'>').join('')+'<diagonal/></border>';
  const xf=(font,fill,align)=>'<xf xfId="0" fontId="'+font+'" fillId="'+fill+'" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>';
- return '<styleSheet xmlns="'+ns+'"><fonts count="4">'+font(10)+font(18,true)+font(10,true)+font(10,false,true)+'</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FFC4C4C4')+fill('FFFFD966')+fill('FF061B54')+'</fills><borders count="2"><border/>'+border+'</borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8">'+[xf(0,0,'left'),xf(1,0,'center'),xf(2,2,'left'),xf(2,2,'center'),xf(0,2,'center'),xf(0,3,'center'),xf(3,4,'left'),xf(0,0,'left')].join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+ return '<styleSheet xmlns="'+ns+'"><fonts count="4">'+font(10)+font(18,true)+font(10,true)+font(10,false,true)+'</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FFF0F1F3')+fill('FFFFD966')+fill('FF061B54')+'</fills><borders count="2"><border/>'+border+'</borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8">'+[xf(0,0,'left'),xf(1,0,'center'),xf(2,2,'left'),xf(2,2,'center'),xf(0,2,'center'),xf(0,3,'center'),xf(3,4,'left'),xf(0,0,'left')].join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
 function inspectionWorkbookData(c,snag) {
   const details=inspectionFields(c);

@@ -811,3 +811,16 @@ body.operations-page .admin-tools[hidden]{display:none!important}
  .client-inspection-grid tr,.client-inspection-ack tr{break-inside:avoid}
  .client-inspection-ack th{padding:4px}.client-inspection-ack td{height:5mm}
 }
+
+/* Updated uploaded EOL template: Qty/Unit after blank Priority. */
+.client-inspection-reference{font-family:Arial,Helvetica,sans-serif;color:#171922}
+.client-inspection-reference .client-inspection-letterhead{background:#f0f1f3}
+.client-inspection-reference .client-inspection-letterhead tr:first-child th{font-size:22px;letter-spacing:.15px;border-bottom:3px solid #ee6b23}
+.client-inspection-reference .client-inspection-grid{background:#fff}
+.client-inspection-reference .client-inspection-grid th{background:#f0f1f3;font-weight:700}
+.client-inspection-reference .client-inspection-grid td{background:#f0f1f3}
+.client-inspection-reference .client-inspection-grid .inspection-priority{background:#ffd966}
+.client-inspection-reference .client-inspection-description{text-align:center;line-height:1.25}
+.client-inspection-reference .client-inspection-qty{font-weight:600;overflow-wrap:anywhere}
+.client-inspection-reference .client-inspection-ack th{letter-spacing:.2px}
+@media print{.client-inspection-reference .client-inspection-letterhead tr:first-child th{font-size:15pt}.client-inspection-reference .client-inspection-description{line-height:1.15}}
