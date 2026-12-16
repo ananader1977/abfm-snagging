@@ -356,17 +356,19 @@ async function stateApi(req,res,pathname,session){
   const operationsWrite=pathname==='/api/operations-action'&&req.method==='PUT';
   const notificationWrite=pathname==='/api/notification-settings'&&req.method==='PUT';
   const operationsState=pathname==='/api/operations-state';
+  const revisionParam=new URL(req.url,'http://localhost').searchParams.get('revision');
+  const knownRevision=revisionParam!==null&&/^\d+$/.test(revisionParam)?Number(revisionParam):null;
   const caseMetadata=pathname==='/api/case-metadata'&&req.method==='PUT';
   if(caseMetadata&&!['abfm','operations'].includes(identity.role))return respondJson(res,403,{error:'Only Admin and Operations can update location details.'});
   const correctionReview=pathname==='/api/boq-correction-review'&&req.method==='PUT';
   if(operationsState&&identity.role!=='operations')return respondJson(res,403,{error:'Operations account required.'});
   if(identity.role==='operations'){
-    if(operationsState&&req.method==='GET')return respondJson(res,200,await storage.get());
+    if(operationsState&&req.method==='GET')return respondJson(res,200,await storage.get(knownRevision));
     if(req.method==='GET'&&pathname==='/api/state'){const result=await storage.get();const cases=result.state.cases.map(record=>[3,9].includes(record.step)?{id:record.id,step:record.step,site:record.site,tenantName:record.tenantName,building:record.building,client:record.client,quotationReference:record.quotationReference,locked:true}:record);return respondJson(res,200,{...result,state:{...result.state,cases}});}
     if(!operationsWrite&&!operationsState&&!correctionReview&&!caseMetadata)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
   }
   if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite&&!operationsState&&!correctionReview)return respondJson(res,403,{error:'This operation requires an ABFM account.'});
-  if(req.method==='GET'&&pathname==='/api/state')return respondJson(res,200,await storage.get());
+  if(req.method==='GET'&&pathname==='/api/state')return respondJson(res,200,await storage.get(knownRevision));
   if(req.method==='GET'&&pathname==='/api/export'){
     res.setHeader('Content-Disposition','attachment; filename="abfm-snagging-data.json"');
     return respondJson(res,200,await storage.get());

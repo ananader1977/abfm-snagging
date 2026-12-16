@@ -199,7 +199,11 @@ class CentralStorage {
     await db.query('SELECT pg_advisory_xact_lock(73374021)');
     await db.query(setupSql);
   });}
-  async get(){
+  async get(knownRevision=null){
+    if(Number.isSafeInteger(knownRevision)){
+      const {rows:[version]}=await this.pool.query('SELECT revision FROM snagging_state WHERE singleton');
+      if(Number(version.revision)===knownRevision)return {revision:knownRevision,unchanged:true};
+    }
     const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
     return {revision:Number(row.revision),state:await hydrate(this.pool,row.document)};
   }

@@ -24,10 +24,11 @@ function deviceRecords(){
 }
 async function stateRequest(path,method='GET',body){
   if(path==='/api/state')path=caseStatePath;
+  else if(path.startsWith('/api/state?'))path=caseStatePath+path.slice('/api/state'.length);
   const response=await fetch(path,{method,cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
   const result=await response.json().catch(()=>null);
   if(!response.ok)throw Object.assign(Error(result?.error||'The server did not confirm the save. Try again.'),{status:response.status});
-  if(!result?.state||!Number.isSafeInteger(result.revision))throw Error('The server returned an incomplete response.');
+  if((!result?.state&&!result?.unchanged)||!Number.isSafeInteger(result?.revision))throw Error('The server returned an incomplete response.');
   return result;
 }
 let savedSnapshot=null;
@@ -50,7 +51,7 @@ function snapshotOf(state){
   return {cases:new Map(state.cases.map(c=>[c.id,JSON.stringify(c)])),catalog:JSON.stringify(state.catalog)};
 }
 function stateSaveBody(path,revision,state,base){
-  if(path!=='/api/state'||!base)return {revision,state};
+  if(!['/api/state','/api/operations-state'].includes(path)||!base)return {revision,state};
   const changed=[],ids=new Set(state.cases.map(c=>c.id));
   if([...base.cases.keys()].some(id=>!ids.has(id)))return {revision,state};
   for(const record of state.cases){
@@ -115,11 +116,15 @@ async function save(path='/api/state',data={cases,catalog},redraw=true){
       :'Saved to the server.';
   }finally{writePending=false;}
 }
-async function refreshState(){
-  if(writePending)return;
-  const result=await stateRequest('/api/state');
-  if(!writePending&&(revision===null||result.revision>revision))acceptState(result);
-  $('syncStatus').textContent='Connected to the server.';
+let refreshPending=false;
+async function refreshState(force=false){
+  if(writePending||refreshPending)return;
+  refreshPending=true;
+  try{
+    const result=await stateRequest(!force&&revision!==null?'/api/state?revision='+revision:'/api/state');
+    if(!result.unchanged&&!writePending&&(force||revision===null||result.revision>revision))acceptState(result);
+    $('syncStatus').textContent='Connected to the server.';
+  }finally{refreshPending=false;}
 }
 async function startOnline(){
   const status=$('syncStatus'), migrate=$('migrateDevice'), refresh=$('refreshCases');
@@ -144,7 +149,7 @@ async function startOnline(){
     finally{migrate.disabled=false;}
   };
   refresh.onclick=async ()=>{
-    try{await refreshState();}
+    try{await refreshState(true);}
     catch(error){status.textContent=error.message;}
   };
   try{await refreshState();}
@@ -152,7 +157,7 @@ async function startOnline(){
   document.addEventListener('input',event=>{if(event.target.closest('form'))formEdited=true;});
   setInterval(()=>{
     if(!document.hidden&&!formEdited&&!writePending&&!document.querySelector('dialog[open]'))refreshState().catch(error=>{status.textContent=error.message;});
-  },12000);
+  },20000);
 }
 const field = (name,label,type='text',attrs='') => '<label>'+label+'<input name="'+name+'" type="'+type+'" required '+attrs+'></label>';
 const optionalField=(name,label,type='text',attrs='')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" '+attrs+'></label>';
@@ -208,7 +213,7 @@ async function readPhoto(file) {
   catch { throw Error('This photo could not be opened. Choose another JPEG, PNG or WebP.'); }
   const longest=Math.max(image.naturalWidth,image.naturalHeight);
   if(!longest)throw Error('This photo has invalid dimensions.');
-  const target=250000;
+  const target=200000;
   const bytes=encoded=>Math.floor(encoded.slice(encoded.indexOf(',')+1).replace(/=+$/,'').length*3/4);
   // Already compact images retain their original detail and format.
   if(longest<=1600&&file.size<=target)return original;
