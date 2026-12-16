@@ -13,11 +13,12 @@ import xlwt
 
 def make_workbook(data):
     lines = data["lines"]
-    if len(lines) > 65536 or any(len(row) != 5 for row in lines):
+    columns = len(data['width'])
+    if columns not in (5, 6) or len(lines) > 65536 or any(len(row) != columns for row in lines):
         raise ValueError("Invalid RFQ dimensions")
     book = xlwt.Workbook()
     sheet = book.add_sheet("RFQ")
-    book.set_colour_RGB(0x21, 255, 229, 153)
+    book.set_colour_RGB(0x21, 255, 192, 0)
     base = "font: name Arial, height 200; alignment: wrap on, vert centre"
     grid = "; borders: left thin, right thin, top thin, bottom thin"
     styles = [xlwt.easyxf(s) for s in (
@@ -30,7 +31,7 @@ def make_workbook(data):
     merged = {}
     covered = set()
     for address in data["merged"]:
-        m = re.fullmatch(r"([A-E])(\d+):([A-E])(\d+)", address)
+        m = re.fullmatch(r"([A-F])(\d+):([A-F])(\d+)", address)
         if not m or m[2] != m[4]:
             raise ValueError("Invalid merged range")
         row, first, last = int(m[2])-1, ord(m[1])-65, ord(m[3])-65

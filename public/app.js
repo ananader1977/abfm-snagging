@@ -557,10 +557,10 @@ function quotationZip(parts) {
 }
 
 async function rfqWorkbookData(dialog){
-  const data={template:'rfq',sheetName:'RFQ',lines:[],pictures:[],width:[7,32,44,11,16],
+  const data={template:'rfq',sheetName:'RFQ',lines:[],pictures:[],width:[9,35,24,40,10,10],
     classNames:new Set(),merged:[],styleCells:{},rowHeights:{},breaks:[]};
   function row(values,style=0,height){
-    const n=data.lines.push(Array.from({length:5},(_,i)=>values[i]??''));
+    const n=data.lines.push(Array.from({length:6},(_,i)=>values[i]??''));
     for(const [i] of data.width.entries())data.styleCells[String.fromCharCode(65+i)+n]=style;
     if(height)data.rowHeights[n]=height;
     return n;
@@ -580,29 +580,29 @@ async function rfqWorkbookData(dialog){
   for(const page of dialog.querySelectorAll('.inspection-sheet')){
     if(data.lines.length)data.breaks.push(data.lines.length);
     const title=row(['','',page.querySelector('h2').textContent],1,40);
-    merge(title,'A','B');merge(title,'C','E');
+    merge(title,'A','B');merge(title,'C','F');
     await picture(page.querySelector('.inspection-heading img'),title,0,64,48);
     const meta=[...page.querySelectorAll('.inspection-meta > div')];
     for(let i=0;i<meta.length;i+=2){
       const n=row([meta[i].innerText,'',meta[i+1]?.innerText],0,32);
-      merge(n,'A','B');merge(n,'C','E');
+      merge(n,'A','B');merge(n,'C','F');
     }
     row([...page.querySelectorAll('thead th')].map(cell=>cell.textContent),2,30);
     for(const tr of page.querySelectorAll('tbody tr')){
-      const cells=[...tr.cells],scope=cells[2].innerText;
-      const n=row([Number(cells[0].textContent),'',scope,cells[3].textContent.trim()?Number(cells[3].textContent):'',cells[4].textContent],3,
+      const cells=[...tr.cells],scope=cells[3].innerText;
+      const n=row([Number(cells[0].textContent),'',cells[2].textContent,scope,cells[4].textContent.trim()?Number(cells[4].textContent):'',cells[5].textContent],3,
         Math.min(409,Math.max(110,16*scope.split('\n').reduce((sum,line)=>sum+Math.max(1,Math.ceil(line.length/38)),0))));
-      data.styleCells['C'+n]=4;
+      data.styleCells['D'+n]=4;
       await picture(cells[1].querySelector('img'),n,1,205,132);
     }
     for(const block of page.querySelectorAll('.inspection-rfq-notes p,.inspection-signatures > h3,.inspection-signatures > p')){
       const n=row([block.innerText],block.tagName==='H3'?5:0,Math.max(21,17*Math.ceil(block.innerText.length/90)));
-      merge(n,'A','E');
+      merge(n,'A','F');
     }
     const signers=[...page.querySelectorAll('.inspection-signature-grid > div')];
     if(signers.length){
       const n=row([signers[0].innerText,'',signers[1]?.innerText],4,82);
-      merge(n,'A','B');merge(n,'C','E');
+      merge(n,'A','B');merge(n,'C','F');
     }
   }
   return data;
@@ -611,7 +611,7 @@ function rfqExcelStyles(ns){
   const font=(size,bold)=>'<font>'+(bold?'<b/>':'')+'<sz val="'+size+'"/><name val="Arial"/></font>';
   const xf=(fontId,fillId,borderId,align)=>'<xf xfId="0" fontId="'+fontId+'" fillId="'+fillId+'" borderId="'+borderId+'" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>';
   const edge=name=>'<'+name+' style="thin"><color rgb="FF333333"/></'+name+'>';
-  return '<styleSheet xmlns="'+ns+'"><fonts count="3">'+font(10,false)+font(14,true)+font(10,true)+'</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE599"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border>'+['left','right','top','bottom'].map(edge).join('')+'<diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">'+[xf(0,0,0,'left'),xf(1,0,0,'center'),xf(2,2,1,'center'),xf(0,0,1,'center'),xf(0,0,1,'left'),xf(2,0,0,'left')].join('')+'</cellXfs></styleSheet>';
+  return '<styleSheet xmlns="'+ns+'"><fonts count="3">'+font(10,false)+font(14,true)+font(10,true)+'</fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFC000"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border/><border>'+['left','right','top','bottom'].map(edge).join('')+'<diagonal/></border></borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6">'+[xf(0,0,0,'left'),xf(1,0,0,'center'),xf(2,2,1,'center'),xf(0,0,1,'center'),xf(0,0,1,'left'),xf(2,0,0,'left')].join('')+'</cellXfs></styleSheet>';
 }
 async function rahatiWorkbookData(sheet){
   const data={template:'rahati-reference',sheetName:'Quotation',lines:[],pictures:[],width:[6,35,23,8,9,17,19],classNames:new Set(),merged:[],styleCells:{},rowHeights:{}};
@@ -1208,7 +1208,7 @@ function inspectionReport(c,rfq=false,snag=false) {
   return pages.map((page,index)=>{
     const observationRows = page.map((s,i)=>'<tr><td>'+(index*perPage+i+1)+'</td><td>'+
       (s.before ? '<img class="inspection-photo" src="'+e(s.before)+'" alt="Inspection photograph for '+e(s.location)+'">' : '')+
-      '</td>'+(rfq?'':'<td class="inspection-boq-ref">'+e(s.ref||'')+'</td>')+'<td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+(rfq?[s.ref,s.description,s.notes]:[s.description,s.notes]).filter(Boolean).map(e).join('<br>')+'</div></td>'+
+      '</td>'+'<td class="inspection-boq-ref">'+e(s.ref||'')+'</td>'+'<td><strong>'+e(s.location)+'</strong><div class="inspection-comment">'+[s.description,s.notes].filter(Boolean).map(e).join('<br>')+'</div></td>'+
       '<td>'+e(s.qty??'')+'</td><td>'+e(s.unit||'')+'</td>'+(rfq?'':'<td class="inspection-priority"></td>')+'</tr>').join('');
     const rfqNote=rfq?'<div class="inspection-rfq-notes">'+
       (c.rfq?.deadline?'<p><strong>Quotation deadline:</strong> '+e(c.rfq.deadline)+'</p>':'')+
@@ -1220,8 +1220,8 @@ function inspectionReport(c,rfq=false,snag=false) {
       '<div class="inspection-meta"><div><strong>Building Name:</strong> '+e(details.building)+'</div><div><strong>Case Reference:</strong> '+e(caseLabel(c))+'</div>'+(!rfq?'<div><strong>Report No.:</strong> '+e(reportNumber)+'</div>':'')+'<div><strong>Tenant Name:</strong> '+e(details.tenant||'–')+'</div><div><strong>Location:</strong> '+e(details.location)+'</div>'+
       '<div><strong>Survey Date:</strong> '+e(date)+'</div><div><strong>Task ID:</strong> '+e(details.task||c.inspection||c.id)+'</div><div><strong>Inspector:</strong> '+e(details.engineer)+'</div>'+
       '<div class="inspection-count">Composed of '+pages.length+(pages.length===1?' Page':' Pages')+'</div></div>'+
-      '<table class="inspection-table '+(rfq?'rfq-table':'client-inspection-table')+'"><colgroup>'+('<col>'.repeat(rfq?5:7))+'</colgroup>'+
-      '<thead><tr>'+ (rfq?['No','Area / Photograph','Location / Comment / Concern','Qty','Unit']:['Sl.No','Photo','BOQ Reference Number','Description','Qty','Unit','Priority']).map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead>'+
+      '<table class="inspection-table '+(rfq?'rfq-table':'client-inspection-table')+'"><colgroup>'+('<col>'.repeat(rfq?6:7))+'</colgroup>'+
+      '<thead><tr>'+ (rfq?['Sl.No','Photo','BOQ Reference Number','Description','Qty','Unit']:['Sl.No','Photo','BOQ Reference Number','Description','Qty','Unit','Priority']).map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead>'+
       '<tbody>'+observationRows+'</tbody></table>'+(index===pages.length-1?(rfq?rfqNote:'')+acknowledgement:'')+'</section>';
   }).join('');
 }

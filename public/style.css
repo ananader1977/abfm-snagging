@@ -833,3 +833,6 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 .client-inspection-reference .client-inspection-grid th,
 .client-inspection-reference .client-inspection-grid td,
 .client-inspection-reference .client-inspection-grid .inspection-priority{background:#fff}
+
+/* RFQ six-column client layout */
+.rfq-table col:nth-child(1){width:8%}.rfq-table col:nth-child(2){width:33%}.rfq-table col:nth-child(3){width:19%}.rfq-table col:nth-child(4){width:24%}.rfq-table col:nth-child(5){width:8%}.rfq-table col:nth-child(6){width:8%}.rfq-table th{background:#ffc000;text-align:center}.rfq-table td{background:#fff;text-align:center}.rfq-table td:nth-child(4){text-align:center}.rfq-table td:nth-child(6){text-align:center}
