@@ -5,7 +5,7 @@ const path = require('node:path');
 const {isDeepStrictEqual}=require('node:util');
 const appIcons = require('./pwa-icons');
 const {Pool}=require('pg');
-const {CentralStorage,StorageError}=require('./central-storage');
+const {CentralStorage,StorageError,unpackCaseMedia,committedInspection}=require('./central-storage');
 const {assignedRecords,passwordDigest,verifyPassword}=require('./central-accounts');
 const {applySupplierAction,supplierNoticeTarget,reviewBoqCorrection}=require('./supplier-workflow');
 const {financialSummary}=require('./financial-summary');
@@ -256,6 +256,7 @@ function requestRole(req,pathname){
   if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/operations'))return 'operations';
   if(['/supplier','/supplier.js','/api/assigned','/api/supplier-action'].includes(pathname))return 'rahati';
   if(['/api/boq-correction-review','/api/case-metadata'].includes(pathname)&&refererPath.startsWith('/operations'))return 'operations';
+  if(pathname.startsWith('/api/operations-attachment/'))return 'operations';
   if(['/operations','/operations.js','/api/operations-state','/api/operations-action','/api/operations-rahati-search'].includes(pathname))return 'operations';
   return 'abfm';
 }
@@ -324,11 +325,16 @@ async function stateApi(req,res,pathname,session){
     if(!account||account.role==='client')return respondJson(res,403,{error:'This account is disabled.'});
     identity=account;
   }
+  const attachmentRoute=pathname.match(/^\/api\/(case|operations)-attachment\/(SG-[A-Z0-9-]{1,40})\/([a-f0-9]{64})(\/preview)?$/i);
+  if(attachmentRoute&&req.method==='GET'){
+    if(identity.role!==(attachmentRoute[1]==='operations'?'operations':'abfm'))return respondJson(res,403,{error:'This attachment requires an authorized case account.'});
+    return require('./case-media').serveAttachment(storage,res,attachmentRoute[2],attachmentRoute[3],Boolean(attachmentRoute[4]));
+  }
   if(pathname==='/api/operations-rahati-search'&&req.method==='GET'){
     if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can search cases assigned to Rahati Bayti.'});
     const query=String(new URL(req.url,'http://localhost').searchParams.get('q')||'').trim().toLocaleLowerCase();
     if(query.length<2)return respondJson(res,200,{records:[]});
-    const {state}=await storage.get();
+    const {state}=await storage.getPacked();
     const records=state.cases.filter(record=>[3,9].includes(record.step)&&
       [record.id,record.site,record.building,record.tenantName,record.client,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query))
       .map(record=>({id:record.id,site:record.site,building:record.building||'',tenantName:record.tenantName||'',step:record.step,assignment:'Under Rahati Bayti'}));
@@ -336,7 +342,7 @@ async function stateApi(req,res,pathname,session){
   }
   if(pathname==='/api/financial-summary'&&req.method==='GET'){
     if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can access the financial report.'});
-    const {state}=await storage.get();return respondJson(res,200,{rows:financialSummary(state)});
+    const {state}=await storage.getPacked();return respondJson(res,200,{rows:financialSummary(state)});
   }
   if(pathname==='/api/notification-settings'&&req.method==='GET'){
     if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can view notification settings.'});
@@ -344,11 +350,11 @@ async function stateApi(req,res,pathname,session){
   }
   if(req.method==='GET'&&pathname==='/api/assigned'){
     if(identity.role==='abfm')return respondJson(res,403,{error:'Use the ABFM case workspace.'});
-    const {revision,state}=await storage.get();
+    const {revision,state}=await storage.getPacked();
     const records=assignedRecords(state,identity).map(record=>({
       ...record,...(record.stage==='quotation'?{targetBudget:supplierNoticeTarget(state.cases.find(c=>c.id===record.id))}:{})
     }));
-    return respondJson(res,200,{revision,records});
+    return respondJson(res,200,{revision,records:await storage.hydrateProjection(records)});
   }
   const deleteCasesWrite=pathname==='/api/delete-cases'&&req.method==='PUT';
   if(deleteCasesWrite&&identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can delete cases.'});
@@ -361,7 +367,7 @@ async function stateApi(req,res,pathname,session){
   const caseMetadata=pathname==='/api/case-metadata'&&req.method==='PUT';
   const viewParams=new URL(req.url,'http://localhost').searchParams;
   if(req.method==='GET'&&viewParams.get('view')==='cases'&&((pathname==='/api/state'&&identity.role==='abfm')||(operationsState&&identity.role==='operations'))){
-    return respondJson(res,200,await storage.getCaseView(viewParams.get('case'),knownRevision));
+    return respondJson(res,200,await storage.getCaseView(viewParams.get('case'),knownRevision,viewParams.get('media')==='links'?identity.role:null));
   }
   if(caseMetadata&&!['abfm','operations'].includes(identity.role))return respondJson(res,403,{error:'Only Admin and Operations can update location details.'});
   const correctionReview=pathname==='/api/boq-correction-review'&&req.method==='PUT';
@@ -371,7 +377,7 @@ async function stateApi(req,res,pathname,session){
     if(req.method==='GET'&&pathname==='/api/state'){const result=await storage.get();const cases=result.state.cases.map(record=>[3,9].includes(record.step)?{id:record.id,step:record.step,site:record.site,tenantName:record.tenantName,building:record.building,client:record.client,quotationReference:record.quotationReference,locked:true}:record);return respondJson(res,200,{...result,state:{...result.state,cases}});}
     if(!operationsWrite&&!operationsState&&!correctionReview&&!caseMetadata)return respondJson(res,403,{error:'Operations can update case information, confirm inspections, and issue RFQs.'});
   }
-  if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite&&!operationsState&&!correctionReview)return respondJson(res,403,{error:'This operation requires an ABFM account.'});
+  if(identity.role!=='abfm'&&(!supplierWrite||identity.role!=='rahati')&&!operationsWrite&&!operationsState&&!correctionReview&&!caseMetadata)return respondJson(res,403,{error:'This operation requires an ABFM account.'});
   if(req.method==='GET'&&pathname==='/api/state')return respondJson(res,200,await storage.get(knownRevision));
   if(req.method==='GET'&&pathname==='/api/export'){
     res.setHeader('Content-Disposition','attachment; filename="abfm-snagging-data.json"');
@@ -394,25 +400,32 @@ async function stateApi(req,res,pathname,session){
   try{payload=JSON.parse(Buffer.concat(chunks).toString());}
   catch{return respondJson(res,400,{error:'Invalid save payload.'});}
   if(!payload||typeof payload!=='object')return respondJson(res,400,{error:'Invalid save payload.'});
+  const compact=payload.caseView===true&&['abfm','operations'].includes(identity.role);
+  const selectedId=typeof payload.selectedCaseId==='string'?payload.selectedCaseId:payload.caseId;
+  const writeOptions={trustedReferences:true,...(compact?{response:'compact',caseId:selectedId,mediaRole:identity.role}:{})};
+  const noHydration={trustedReferences:true,response:'none'};
+  const getSaveState=()=>Array.isArray(payload.changed)?storage.getPacked(compact?[]:payload.changed.map(c=>c?.id).filter(Boolean)):storage.get();
+  // Preserve old browser clients: full-state requests must still receive their existing response format.
+
   if(mode==='case-metadata'){
-    const {revision,state}=await storage.get();
+    const {revision,state}=await storage.getPacked();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed. Refresh live records before editing.'});
     const c=state.cases.find(x=>x.id===payload.caseId);if(!c)return respondJson(res,404,{error:'Case not found.'});
     const values=payload.values;if(!values||typeof values.site!=='string'||!values.site.trim()||values.site.length>300||['tenantName','building'].some(key=>typeof values[key]!=='string'||values[key].length>200))return respondJson(res,400,{error:'Enter valid building, tenant and property details.'});
     const changed=['site','building','tenantName'].filter(key=>(c[key]||'')!==values[key].trim());
-    if(!changed.length)return respondJson(res,200,{revision,state});
+    if(!changed.length)return respondJson(res,200,compact?await storage.getCaseView(selectedId,null,identity.role):await storage.get());
     for(const key of changed)c[key]=values[key].trim();
     c.history.unshift({event:(identity.role==='abfm'?'Admin':'Operations')+' updated property details · '+changed.join(', '),time:new Date().toISOString()});
-    return respondJson(res,200,await storage.write(revision,state,identity.username,mode));
+    return respondJson(res,200,await storage.write(revision,state,identity.username,mode,writeOptions));
   }
   if(mode==='boq-correction-review'){
     if(!['abfm','operations'].includes(identity.role))return respondJson(res,403,{error:'Only ABFM can review corrections.'});
-    const {revision,state}=await storage.get();
+    const {revision,state}=await storage.getPacked();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed. Reload before reviewing.'});
     const c=state.cases.find(x=>x.id===payload.caseId);
     if(!c)return respondJson(res,404,{error:'Case not found.'});
     reviewBoqCorrection(c,identity,payload,state.catalog);
-    const saved=await storage.write(revision,state,identity.username,mode);
+    const saved=await storage.write(revision,state,identity.username,mode,writeOptions);
     return respondJson(res,200,saved);
   }
   if(mode==='notification-settings'){
@@ -456,7 +469,7 @@ async function stateApi(req,res,pathname,session){
   if(mode==='operations-action'){
     if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can update case information, confirm inspections, or issue RFQs.'});
     if(!['register-case','update-case-information','edit-snag','delete-snag','reject-quotation','record-cs-approval','confirm-inspection','confirm-no-work','issue-rfq'].includes(payload.action))return respondJson(res,400,{error:'Unknown Operations action.'});
-    const {revision,state}=await storage.get();
+    const {revision,state}=await storage.getPacked();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     if(payload.action==='register-case'){
       const fields=payload.fields&&typeof payload.fields==='object'&&!Array.isArray(payload.fields)?payload.fields:{};
@@ -469,7 +482,7 @@ async function stateApi(req,res,pathname,session){
       if(state.cases.some(c=>ids.some(id=>id===String(c.inspection||'').trim()||id===String(c.reinstatement||'').trim())))
         return respondJson(res,409,{error:'That CAFM task ID is already linked to another case.'});
       state.cases.unshift(record);
-      const saved=await storage.write(revision,state,identity.username,mode);
+      const saved=await storage.write(revision,state,identity.username,mode,noHydration);
       return respondJson(res,200,{saved:true,revision:saved.revision,caseId:record.id});
     }
     const record=state.cases.find(c=>c.id===payload.caseId);
@@ -484,7 +497,7 @@ async function stateApi(req,res,pathname,session){
       record.history.unshift({event:'CS approved by '+approver+' · quotation '+String(bid.reference||'')+' · recorded by '+identity.username,time:now});
       record.step=6;
       record.history.unshift({event:'Client Submission',time:now});
-      const saved=await storage.write(revision,state,identity.username,mode);
+      const saved=await storage.write(revision,state,identity.username,mode,noHydration);
       return respondJson(res,200,{saved:true,revision:saved.revision,csApproved:true});
     }
     if(payload.action==='issue-rfq'){
@@ -516,7 +529,7 @@ async function stateApi(req,res,pathname,session){
       record.rfq={deadline,instructions};
       record.step=3;
       record.history.unshift({event:'Operations issued RFQ to Rahati Bayti',time:new Date().toISOString()});
-      const saved=await storage.write(revision,state,identity.username,mode);
+      const saved=await storage.write(revision,state,identity.username,mode,noHydration);
       const notifications=await workflowEmails(previousState,state);
       return respondJson(res,200,{saved:true,revision:saved.revision,notifications});
     }
@@ -535,7 +548,7 @@ async function stateApi(req,res,pathname,session){
         record.step=11;
         record.history.unshift({event:'Operations confirmed inspection · no reinstatement work required',time:new Date().toISOString()});
       }
-      const saved=await storage.write(revision,state,identity.username,mode);
+      const saved=await storage.write(revision,state,identity.username,mode,noHydration);
       return respondJson(res,200,{saved:true,revision:saved.revision,stageConfirmed:payload.action==='confirm-inspection',noWorkConfirmed:payload.action==='confirm-no-work'});
     }
     if(payload.action==='edit-snag'||payload.action==='delete-snag'){
@@ -571,7 +584,7 @@ async function stateApi(req,res,pathname,session){
         const stageName=record.step===2?'Snags Confirmed':'Inspection Assigned';
         record.history.unshift({event:'Operations edited '+(record.step===2?'confirmed ':'')+'snag item '+String(snag.ref||index+1)+' · '+changed.join(', ')+(oldQuoteRefs.length?' before RFQ; prior quotations cleared ('+oldQuoteRefs.join(', ')+')':'')+' · '+stageName,time:new Date().toISOString()});
       }
-      const saved=await storage.write(revision,state,identity.username,mode);
+      const saved=await storage.write(revision,state,identity.username,mode,noHydration);
       return respondJson(res,200,{saved:true,revision:saved.revision});
     }
     if(payload.action==='update-case-information'){
@@ -591,7 +604,7 @@ async function stateApi(req,res,pathname,session){
       if(!changed.length)return respondJson(res,200,{saved:true,unchanged:true,revision});
       Object.assign(record,updates);
       record.history.unshift({event:'Operations updated case information · '+changed.join(', '),time:new Date().toISOString()});
-      const saved=await storage.write(revision,state,identity.username,mode);
+      const saved=await storage.write(revision,state,identity.username,mode,noHydration);
       return respondJson(res,200,{saved:true,revision:saved.revision});
     }
     const reason=typeof payload.reason==='string'?payload.reason.trim().slice(0,1000):'';
@@ -604,26 +617,28 @@ async function stateApi(req,res,pathname,session){
     delete record.awardedBid;
     record.quoteResubmissionRequested=true;
     record.history.unshift({event:'Operations rejected Rahati quotation and requested resubmission · '+reason,time:new Date().toISOString()});
-    const saved=await storage.write(revision,state,identity.username,mode);
+    const saved=await storage.write(revision,state,identity.username,mode,noHydration);
     return respondJson(res,200,{saved:true,revision:saved.revision});
   }
   if(mode==='supplier'){
     if(identity.role!=='rahati')return respondJson(res,403,{error:'Only the assigned supplier can submit this action.'});
-    const {revision,state}=await storage.get();
+    const {revision,state}=await storage.getPacked([payload.caseId]);
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Assigned case not found.'});
     const previousState=structuredClone(state);
     applySupplierAction(record,identity,payload,new Date(),state.catalog||[]);
-    const saved=await storage.write(revision,state,identity.username,mode);
+    const saved=await storage.write(revision,state,identity.username,mode,noHydration);
     const notifications=await workflowEmails(previousState,state);
     return respondJson(res,200,{saved:true,revision:saved.revision,notifications});
   }
-  if(mode==='delete-cases')return respondJson(res,200,await storage.deleteCases(payload.revision,payload.caseIds,identity.username));
+  if(mode==='delete-cases')return respondJson(res,200,await storage.deleteCases(payload.revision,payload.caseIds,identity.username,writeOptions));
   if(mode==='operations-case-save'){
-    const {revision:currentRevision,state:previousState}=await storage.get();
+    const {revision:currentRevision,state:previousState}=await getSaveState();
+    const committed=committedInspection(payload,previousState);
+    if(committed&&compact)return respondJson(res,200,{...await storage.getCaseView(committed,null,identity.role),alreadySaved:true});
     if(currentRevision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
-    const incoming=expandCaseChanges(payload,previousState);
+    const incoming=expandCaseChanges(payload,previousState,compact);
     if(!incoming||!Array.isArray(incoming.cases)||!isDeepStrictEqual(incoming.catalog,previousState.catalog))return respondJson(res,403,{error:'Operations cannot change the master BOQ.'});
     const prior=new Map(previousState.cases.map(c=>[c.id,c]));
     const ids=new Set(incoming.cases.map(c=>c.id));
@@ -653,25 +668,36 @@ async function stateApi(req,res,pathname,session){
       if(from===11&&next!==11)return respondJson(res,403,{error:'Closed cases cannot be reopened by Operations.'});
       if(c.quotationReference!==old.quotationReference)return respondJson(res,403,{error:'Quotation reference cannot be changed.'});
     }
-    const saved=await storage.write(payload.revision,incoming,identity.username,mode);
-    const notifications=await workflowEmails(previousState,saved.state);
+    const saved=await storage.write(payload.revision,incoming,identity.username,mode,Array.isArray(payload.changed)?writeOptions:{});
+    const appendOnly=Array.isArray(payload.changed)&&payload.changed.length===1&&Boolean(payload.changed[0]?.appendInspection);
+    const notifications=appendOnly?[]:await workflowEmails(previousState,incoming).catch(error=>{
+      console.error('Workflow notification could not be completed after save',error.code||error.name);
+      return [{event:'workflow-notification',status:'failed'}];
+    });
     return respondJson(res,200,{...saved,notifications});
   }
   if(mode==='save'){
-    const {revision:currentRevision,state:previousState}=await storage.get();
+    const {revision:currentRevision,state:previousState}=await getSaveState();
+    const committed=committedInspection(payload,previousState);
+    if(committed&&compact)return respondJson(res,200,{...await storage.getCaseView(committed,null,identity.role),alreadySaved:true});
     if(currentRevision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
-    const incoming=expandCaseChanges(payload,previousState);
-    const saved=await storage.write(payload.revision,incoming,identity.username,mode);
-    const notifications=await workflowEmails(previousState,incoming);
+    const incoming=expandCaseChanges(payload,previousState,compact);
+    const saved=await storage.write(payload.revision,incoming,identity.username,mode,Array.isArray(payload.changed)?writeOptions:{});
+    const appendOnly=Array.isArray(payload.changed)&&payload.changed.length===1&&Boolean(payload.changed[0]?.appendInspection);
+    const notifications=appendOnly?[]:await workflowEmails(previousState,incoming).catch(error=>{
+      console.error('Workflow notification could not be completed after save',error.code||error.name);
+      return [{event:'workflow-notification',status:'failed'}];
+    });
     return respondJson(res,200,{...saved,notifications});
   }
   return respondJson(res,200,await storage.write(payload.revision,payload.state,identity.username,mode));
 }
-function expandCaseChanges(payload,previous){
+function expandCaseChanges(payload,previous,compact=false){
   if(!Object.hasOwn(payload,'changed'))return payload.state;
   if(!Array.isArray(payload.changed))throw new StorageError(400,'Invalid case changes.');
   const records=new Map(previous.cases.map(c=>[c.id,c]));
-  for(const record of payload.changed){
+  for(const raw of payload.changed){
+    const record=compact&&raw?.id?unpackCaseMedia(raw,raw.id,records.get(raw.id)):raw;
     if(record?.appendInspection){
       const old=records.get(record.id);
       const {line,activity}=record.appendInspection;
@@ -814,3 +840,4 @@ const port = Number(process.env.PORT ?? 3000);
   console.error('Unable to initialize PostgreSQL storage',error.code||error.name);
   pool.end().finally(()=>{process.exitCode=1;});
 });
+

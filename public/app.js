@@ -25,6 +25,8 @@ function deviceRecords(){
 async function stateRequest(path,method='GET',body){
   if(path==='/api/state')path=caseStatePath;
   else if(path.startsWith('/api/state?'))path=caseStatePath+path.slice('/api/state'.length);
+  if(method==='GET'&&path.includes('view=cases'))path+='&media=links';
+  if(method==='PUT'&&body&&['/api/state','/api/operations-state','/api/case-metadata','/api/boq-correction-review','/api/delete-cases'].includes(path))body={...body,caseView:true,selectedCaseId:selected};
   const response=await fetch(path,{method,cache:'no-store',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
   const result=await response.json().catch(()=>null);
   if(!response.ok)throw Object.assign(Error(result?.error||'The server did not confirm the save. Try again.'),{status:response.status});
@@ -113,7 +115,7 @@ async function save(path='/api/state',data={cases,catalog},redraw=true){
     // Keep only the selected full record after a write; the next list request is compact.
     acceptState(compactWriteResult(result),redraw);
     const failed=(result.notifications||[]).filter(item=>item.status!=='sent');
-    $('syncStatus').textContent=failed.length
+    $('syncStatus').textContent=result.alreadySaved?'The previous inspection save was already committed. Review the saved item before adding another.':failed.length
       ?'Saved to the server. Email notification needs attention: '+failed.map(item=>item.event.replaceAll('-',' ')).join(', ')+'.'
       :'Saved to the server.';
   }finally{writePending=false;}
@@ -211,8 +213,10 @@ function bind(id, handler) {
         return Object.assign(original,snapshot[i]);
       });
       selected=previousSelection;
+      formEdited=true; // Never let background polling replace a failed form.
       const alert=$('error');
       alert.textContent=error.name==='QuotaExceededError'?'Browser storage is full. Free space or use fewer photos before saving.':error.message;
+      if(id==='snag'&&inspectionDraft(previousSelection))alert.textContent+=' Your inspection entry and compressed photo are retained in this tab. Retry when connected.';
       alert.scrollIntoView?.({block:'nearest'});
     }
     finally { saving=false; if(control)control.disabled=false; }
@@ -261,7 +265,61 @@ async function readPhoto(file) {
   throw Error('This photo could not be compressed to 250 KB. Choose a smaller photo.');
 }
 
-const photo = (src,label) => src ? '<figure><img loading="lazy" decoding="async" src="'+e(src)+'" alt="'+e(label)+'"><figcaption>'+e(label)+'</figcaption></figure>' : '';
+const isCaseMedia=src=>typeof src==='string'&&/^\/api\/(?:case|operations)-attachment\/SG-[A-Z0-9-]{1,40}\/[a-f0-9]{64}$/i.test(src);
+const isPhotoSource=src=>typeof src==='string'&&(/^data:image\//.test(src)||isCaseMedia(src));
+const photo = (src,label) => {
+  if(!src)return '';
+  const linked=isCaseMedia(src);
+  return '<figure>'+(linked?'<a target="_blank" rel="noopener" href="'+e(src)+'" aria-label="Open original '+e(label)+' photo">':'')+
+    '<img loading="lazy" decoding="async" src="'+e(linked?src+'/preview':src)+'" '+(linked?'data-original-src="'+e(src)+'"':'')+' alt="'+e(label)+'">'+(linked?'</a>':'')+
+    '<figcaption>'+e(label)+'</figcaption></figure>';
+};
+async function originalImage(img){
+  if(!img?.dataset?.originalSrc)return img;
+  const full=new Image();full.alt=img.alt;full.src=img.dataset.originalSrc;await full.decode();return full;
+}
+async function mediaDataUrl(source){
+  if(!isCaseMedia(source))return source;
+  const response=await fetch(source,{credentials:'same-origin'});
+  if(!response.ok)throw Error('The original photo could not be loaded. Retry the export.');
+  return readDataUrl(await response.blob());
+}
+async function printFullPhotos(){
+  try{
+    const scope=document.querySelector('dialog[open]')||document;
+    for(const img of scope.querySelectorAll('img[data-original-src]')){
+      img.src=img.dataset.originalSrc;img.loading='eager';await img.decode();
+    }
+    await Promise.all([...scope.querySelectorAll('img')].map(img=>img.decode()));
+    window.print();
+  }catch(error){window.alert('The report photos could not be loaded. Retry printing.');}
+}
+const inspectionDrafts=new Map();
+const draftKey=id=>'abfm-inspection-draft-v2:'+caseStatePath+':'+id;
+function inspectionDraft(id){
+  if(!id)return null;
+  try{return inspectionDrafts.get(id)||JSON.parse(sessionStorage.getItem(draftKey(id))||'null');}
+  catch{return inspectionDrafts.get(id)||null;}
+}
+function storeInspectionDraft(id,draft){
+  inspectionDrafts.set(id,draft);
+  try{sessionStorage.setItem(draftKey(id),JSON.stringify(draft));}catch{} // Memory fallback when storage is disabled/full.
+}
+function clearInspectionDraft(id){
+  inspectionDrafts.delete(id);
+  try{sessionStorage.removeItem(draftKey(id));}catch{}
+}
+function restoreInspectionDraft(c,fields,setScopeType,applyScope){
+  const draft=inspectionDraft(c.id);if(!draft)return;
+  if(c.history.some(h=>h.operationId===draft.operationId)){clearInspectionDraft(c.id);return;}
+  if(c.step!==1)return;
+  for(const [key,value] of Object.entries(draft.fields||{}))if(fields[key]&&typeof value==='string')fields[key].value=value;
+  setScopeType();
+  if(draft.fields.scopeType==='BOQ item')applyScope((catalog||[]).find(line=>line.ref===draft.fields.scopeMatch));
+  if(draft.fields.unit&&fields.unit)fields.unit.value=draft.fields.unit;
+  const status=$('error');if(status)status.textContent='An unsaved inspection entry is retained in this tab. '+(draft.before?'The compressed photo is retained. ':'')+'Review and select Add confirmed snag to retry.';
+  formEdited=true;
+}
 const upload = (name,label) => '<div class="photo-input-options"><label>'+e(label)+' · Upload from device<input type="file" name="'+e(name)+'" accept="image/jpeg,image/png,image/webp"></label><label>'+e(label)+' · Take photo<input type="file" name="'+e(name)+'Camera" accept="image/jpeg,image/png,image/webp" capture="environment"></label></div>';
 const selectedPhoto = (values,name) => values[name+'Camera']?.size ? values[name+'Camera'] : values[name];
 const rows = (head,data) => '<div class="wide"><table><thead><tr>'+head.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+data.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
@@ -487,7 +545,7 @@ function dpwQuotationWorkbookData(c,tenant=false){
   const shiftedMerges=merged.map(range=>range.replace(/([A-Z]+)(\d+)/g,(_,col,row)=>col+(Number(row)+1)));
   return {template:'dpw',lines:rows.map(row=>row||Array(count).fill('')),width,merged:shiftedMerges,styleCells:shiftedStyles,pictures,classNames:new Set()};
 }
-function quoteWorkbookData(sheet) {
+async function quoteWorkbookData(sheet) {
   const heading=sheet.querySelector('h2').textContent.trim();
   const lines=[[heading]],pictures=[],classNames=new Set();
   const rahati=sheet.classList.contains('rahati-sheet');
@@ -506,8 +564,8 @@ function quoteWorkbookData(sheet) {
       const values=Array.from(row.cells,(cell,index)=>{
         const image=cell.querySelector('img');
         if(image){
-          const source=image.getAttribute('src');
-          if(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(source||''))rowPictures.push({column:index,source,description:headers[index]||'Quotation photo'});
+          const source=image.dataset.originalSrc||image.getAttribute('src');
+          if(isPhotoSource(source))rowPictures.push({column:index,source,description:headers[index]||'Quotation photo'});
           return '';
         }
         const text=cell.innerText.trim(),numeric=!header&&(totals?index===1:numericColumns.test(headers[index]||'')),clean=text.replace(/^AED\s*/i,'').replace(/,/g,'');
@@ -529,6 +587,7 @@ function quoteWorkbookData(sheet) {
     const shifted=new Set([...classNames].map(row=>row+1));
     classNames.clear();shifted.forEach(row=>classNames.add(row));
   }
+  for(const picture of pictures)picture.source=await mediaDataUrl(picture.source);
   return {lines,classNames,pictures,...(rahati?{template:'rahati',width:[8,34,24,12,14,16,18,18]}:{})};
 }
 function quotationZip(parts) {
@@ -592,6 +651,7 @@ async function rfqWorkbookData(dialog){
   function merge(n,left,right){data.merged.push(left+n+':'+right+n);}
   async function picture(img,n,column,maxWidth,maxHeight){
     if(!img)return;
+    img=await originalImage(img);
     await img.decode();
     const scale=Math.min(maxWidth/img.naturalWidth,maxHeight/img.naturalHeight);
     const canvas=document.createElement('canvas');
@@ -649,6 +709,7 @@ async function rahatiWorkbookData(sheet){
   function full(value,style=0,height=20){const n=row([value],style,height);merge(n,'A','G');return n;}
   async function pic(img,n,column,w,h){
     if(!img)return;
+    img=await originalImage(img);
     await img.decode();
     if(!img.naturalWidth||!img.naturalHeight)throw Error('A quotation image could not be loaded.');
     const scale=Math.min(w/img.naturalWidth,h/img.naturalHeight);
@@ -815,7 +876,7 @@ async function downloadQuotationExcel(dialog,filename,c,tenant) {
   const control=dialog.querySelector('.excel');if(control)control.disabled=true;
   try{
     const sheet=dialog.querySelector('.rahati-sheet,.quote-sheet');
-    const data=c?dpwQuotationWorkbookData(c,tenant):sheet?.classList.contains('rahati-sheet')?await rahatiWorkbookData(sheet):quoteWorkbookData(sheet);
+    const data=c?dpwQuotationWorkbookData(c,tenant):sheet?.classList.contains('rahati-sheet')?await rahatiWorkbookData(sheet):await quoteWorkbookData(sheet);
     downloadExcelFile(data,filename);
   }catch(error){alert('Excel download failed: '+error.message);}
   finally{if(control)control.disabled=false;}
@@ -938,7 +999,7 @@ function printWithDocumentTitle(name){
   document.title=name;
   window.addEventListener('afterprint',restore,{once:true});
   timer=setTimeout(restore,120000);
-  window.print();
+  printFullPhotos();
 }
 function showRecordedRahatiQuotation(c,bid,view='actual') {
   if(!bid||bid.supplier!=='Rahati Bayti')return;
@@ -976,7 +1037,7 @@ function showRecordedRahatiQuotation(c,bid,view='actual') {
   dialog.showModal();
 }
 function downloadRahatiManualAttachment(file){
-  if(!file?.data?.startsWith('data:'))return;
+  if(!file?.data?.startsWith('data:')&&!isCaseMedia(file?.data))return;
   const link=document.createElement('a');
   link.href=file.data;link.download=String(file.name||'Rahati-quotation').replace(/[\\/]/g,'');
   document.body.append(link);link.click();link.remove();
@@ -1088,7 +1149,7 @@ function openAssignedSnagEditor(c,snag,index){
     '<div class="snag-edit-inline-fields"><label>Qty<input name="qty" type="number" required min=".01" max="100000000" step=".01" value="'+e(snag.qty??'')+'"></label>'+
     '<label>Unit<input name="unit" type="text" required maxlength="100" value="'+e(snag.unit||'')+'"></label></div>'+
     '<label>Observation / recommended work<textarea name="notes" maxlength="5000">'+e(snag.notes||'')+'</textarea></label>'+
-    '<div class="snag-existing-photos">'+[['Before',snag.before],['After',snag.after]].filter(([,src])=>typeof src==='string'&&/^data:image\//.test(src)).map(([label,src])=>'<div><strong>'+label+' photo</strong><img src="'+e(src)+'" alt="'+label+' snag photo"><a class="snag-photo-download" href="'+e(src)+'" download="'+e(c.id+'-'+(index+1)+'-'+label.toLowerCase()+'.'+(src.startsWith('data:image/png')?'png':src.startsWith('data:image/webp')?'webp':'jpg'))+'">Download '+label.toLowerCase()+' photo</a></div>').join('')+'</div>'+
+    '<div class="snag-existing-photos">'+[['Before',snag.before],['After',snag.after]].filter(([,src])=>isPhotoSource(src)).map(([label,src])=>'<div><strong>'+label+' photo</strong><img loading="lazy" src="'+e(isCaseMedia(src)?src+'/preview':src)+'" alt="'+label+' snag photo"><a class="snag-photo-download" href="'+e(src)+'" download="'+e(c.id+'-'+(index+1)+'-'+label.toLowerCase()+(isCaseMedia(src)?'':'.'+(src.startsWith('data:image/png')?'png':src.startsWith('data:image/webp')?'webp':'jpg')))+'">Download '+label.toLowerCase()+' photo</a></div>').join('')+'</div>'+
     '<p class="error" role="alert"></p><button type="submit">Save changes</button> <button class="secondary cancel-snag-edit" type="button">Cancel</button></form>';
   const formElement=dialog.querySelector('form');
   const error=dialog.querySelector('[role="alert"]');
@@ -1184,7 +1245,7 @@ function clientInspectionExcelStyles(ns){
  const xf=(font,fill,align)=>'<xf xfId="0" fontId="'+font+'" fillId="'+fill+'" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="'+align+'" vertical="center" wrapText="1"/></xf>';
  return '<styleSheet xmlns="'+ns+'"><fonts count="4">'+font(10)+font(18,true)+font(10,true)+font(10,false,true)+'</fonts><fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FFFFFFFF')+fill('FFFFFFFF')+fill('FF061B54')+'</fills><borders count="2"><border/>'+border+'</borders><cellStyleXfs count="1"><xf fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="8">'+[xf(0,0,'left'),xf(1,0,'center'),xf(2,2,'left'),xf(2,2,'center'),xf(0,2,'center'),xf(0,3,'center'),xf(3,4,'left'),xf(0,0,'left')].join('')+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 }
-function inspectionWorkbookData(c,snag) {
+async function inspectionWorkbookData(c,snag) {
   const details=inspectionFields(c);
   const sheetName=snag?'Snag Report':'Inspection Report';
   const lines=[
@@ -1201,12 +1262,14 @@ function inspectionWorkbookData(c,snag) {
     ['Sl.No','Photo','BOQ Reference Number','Description','Qty','Unit','Priority'],
   ];
   const classNames=new Set([lines.length]),pictures=[];
-  inspectionItems(c).forEach((item,index)=>{
-    if(/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(item.before||'')){
-      pictures.push({row:lines.length,column:1,source:item.before,description:'Before photo '+(index+1)});
+  for(const [index,item] of inspectionItems(c).entries()){
+    if(isPhotoSource(item.before)){
+      const source=await mediaDataUrl(item.before);
+      if(/^data:image\/(?:jpeg|png);base64,/.test(source))pictures.push({row:lines.length,column:1,source,description:'Before photo '+(index+1)});
+      else {const img=new Image();img.src=source;await img.decode();const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;canvas.getContext('2d').drawImage(img,0,0);pictures.push({row:lines.length,column:1,source:canvas.toDataURL('image/png'),description:'Before photo '+(index+1)});}
     }
     lines.push([index+1,'',item.ref||'',[details['location'+index],item.description,details['notes'+index]||item.notes].filter(Boolean).join('\n'),item.qty??'',item.unit||'','']);
-  });
+  }
   return {sheetName,lines,pictures,classNames,width:[8,30,25,60,10,12,14]};
 }
 function inspectionReport(c,rfq=false,snag=false) {
@@ -1496,7 +1559,7 @@ function report(c,type,selectedRahatiBid) {
   dialog.querySelector('.print').onclick=()=>{
     if(rahatiPreview&&rahatiBid)return printRahatiQuotation(clientPreview,rahatiBid.reference,'Client',rahatiBid.template||'detailed');
     if(inspectionExport)return printWithDocumentTitle(inspectionReportFilename(inspectionReportNumber(c,snag)));
-    window.print();
+    printFullPhotos();
   };
   if(inspection&&!(operationsMode&&[3,9].includes(c.step)))attachInspectionEditor(dialog,c);
   if(rfqDocument){
@@ -1523,7 +1586,7 @@ function report(c,type,selectedRahatiBid) {
     };
   }
   if(inspectionExport){
-    dialog.querySelector('.excel').onclick=async event=>{const control=event.currentTarget;control.disabled=true;try{downloadExcelFile(snag?inspectionWorkbookData(c,true):await clientInspectionWorkbookData(c),inspectionReportFilename(inspectionReportNumber(c,snag)));}catch(error){alert('Inspection Excel export failed: '+error.message);}finally{control.disabled=false;}};
+    dialog.querySelector('.excel').onclick=async event=>{const control=event.currentTarget;control.disabled=true;try{downloadExcelFile(snag?await inspectionWorkbookData(c,true):await clientInspectionWorkbookData(c),inspectionReportFilename(inspectionReportNumber(c,snag)));}catch(error){alert('Inspection Excel export failed: '+error.message);}finally{control.disabled=false;}};
   }
   if(quote){
     dialog.querySelector('.excel').onclick=()=>downloadQuotationExcel(dialog,quotationFields(c,tenant).reference+'-'+(tenant?'Tenant':'DP-World')+'-Quotation',c,tenant);
@@ -1897,6 +1960,7 @@ function render() {
     };
     fields.scopeType.addEventListener('change',setScopeType);
     setScopeType();
+    restoreInspectionDraft(c,fields,setScopeType,applyScope);
   }
   if ($('bid')) {
     const fields=$('bid').elements;
@@ -2013,9 +2077,22 @@ function render() {
       if(!unit)throw Error('Enter the unit of measure for this BOQ scope.');
       item={...line,source:line.source||'BOQ',unit};
     }
-    const before=selectedPhoto(v,'before');Object.assign(item,{notes:v.notes,qty:Number(v.qty),before:await readPhoto(before)});
+    const pending=inspectionDraft(c.id),file=selectedPhoto(v,'before');
+    const before=file?.size?await readPhoto(file):pending?.before;
+    if(!before)throw Error('Attach a before or after photo as requested.');
+    const fields=Object.fromEntries(Object.entries(v).filter(([,value])=>typeof value==='string'));
+    if(pending&&(JSON.stringify(fields)!==JSON.stringify(pending.fields)||before!==pending.before)){
+      const live=await stateRequest('/api/state?view=cases&case='+encodeURIComponent(c.id));
+      if(live.state.cases.find(record=>record.id===c.id)?.history?.some(h=>h.operationId===pending.operationId))
+        throw Error('The previous attempt was saved. Refresh the case to review it before creating another inspection item.');
+      if(live.revision!==revision)throw Error('Live records changed. Refresh the case and review your retained entry before retrying.');
+    }
+    const operationId=pending?.operationId||crypto.randomUUID();
+    storeInspectionDraft(c.id,{fields,before,operationId});
+    Object.assign(item,{notes:v.notes,qty:Number(v.qty),before});
     c.snags.push(item);
     log(c,'Engineer confirmed '+item.ref+(item.source==='Non-BOQ'?' · Non-BOQ item':''));
+    c.history[0].operationId=operationId;
   });
   bind('confirm',()=>{c.published=true;move(c,2);});
   bind('no-work',()=>{c.published=true;c.noWork=true;log(c,'No reinstatement required');move(c,11);});

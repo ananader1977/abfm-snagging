@@ -83,11 +83,14 @@ function reconcileReferences(state,previous){
   return {...state,sequence};
 }
 
-function storeAttachments(value,files){
-  if(Array.isArray(value))return value.map(item=>storeAttachments(item,files));
+function storeAttachments(value,files,allowed=null){
+  if(Array.isArray(value))return value.map(item=>storeAttachments(item,files,allowed));
   if(value&&typeof value==='object'){
-    if(Object.hasOwn(value,'$snaggingAttachment'))throw new StorageError(400,'Invalid attachment reference.');
-    return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,storeAttachments(item,files)]));
+    if(Object.hasOwn(value,'$snaggingAttachment')){
+      if(!allowed?.has(value.$snaggingAttachment)||Object.keys(value).length!==1)throw new StorageError(400,'Invalid attachment reference.');
+      return {$snaggingAttachment:value.$snaggingAttachment};
+    }
+    return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,storeAttachments(item,files,allowed)]));
   }
   if(typeof value!=='string'||!value.startsWith('data:'))return value;
   const match=value.match(/^data:(image\/(?:jpeg|png|webp)|application\/pdf|application\/vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet);base64,([A-Za-z0-9+/]+={0,2})$/);
@@ -135,6 +138,47 @@ async function hydrate(connection,document){
   if(!ids.length)return document;
   const {rows}=await connection.query('SELECT digest, mime, content FROM snagging_attachment WHERE digest = ANY($1::text[])',[ids]);
   return restoreAttachments(document,new Map(rows.map(row=>[row.digest,'data:'+row.mime+';base64,'+row.content.toString('base64')])));
+}
+
+// Media links are scoped to a case and are never accepted as arbitrary URLs.
+const mediaPattern=/^\/api\/(case|operations)-attachment\/(SG-[A-Z0-9-]{1,40})\/([a-f0-9]{64})$/i;
+function caseMediaLinks(value,caseId,role){
+  if(Array.isArray(value))return value.map(item=>caseMediaLinks(item,caseId,role));
+  if(!value||typeof value!=='object')return value;
+  if(value.$snaggingAttachment)return '/api/'+(role==='operations'?'operations':'case')+'-attachment/'+encodeURIComponent(caseId)+'/'+value.$snaggingAttachment;
+  return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,caseMediaLinks(item,caseId,role)]));
+}
+function unpackCaseMedia(value,caseId,original){
+  const allowed=attachmentIds(original);
+  function walk(item){
+    if(Array.isArray(item))return item.map(walk);
+    if(item&&typeof item==='object'){
+      if(Object.hasOwn(item,'$snaggingAttachment'))throw new StorageError(400,'Raw attachment references are not accepted.');
+      return Object.fromEntries(Object.entries(item).map(([key,v])=>[key,walk(v)]));
+    }
+    const match=typeof item==='string'&&item.match(mediaPattern);
+    if(match){
+      if(match[2]!==caseId||!allowed.has(match[3]))throw new StorageError(400,'Attachment does not belong to this case.');
+      return {$snaggingAttachment:match[3]};
+    }
+    return item;
+  }
+  return walk(value);
+}
+function summarizeCase(c){
+  const keys=['id','reference','tenantName','building','site','client','contact','request','quotationReference','inspection','reinstatement','order','ordered','step'];
+  return {...Object.fromEntries(keys.filter(k=>typeof c[k]==='string'||typeof c[k]==='number').map(k=>[k,c[k]])),summaryOnly:true,searchTerms:[...(c.snags||[]).flatMap(s=>[s.ref,s.description,s.notes]),...(c.bids||[]).flatMap(b=>[b.reference,b.supplier]),...(c.history||[]).map(h=>h.event)].filter(v=>typeof v==='string').join(' ')};
+}
+async function caseView(connection,document,revision,caseId,mediaRole){
+  const records=document.cases.map(summarizeCase);
+  const index=document.cases.findIndex(c=>c.id===caseId);
+  if(index!==-1)records[index]=mediaRole?caseMediaLinks(document.cases[index],caseId,mediaRole):await hydrate(connection,document.cases[index]);
+  return {revision,state:{cases:records,catalog:document.catalog},caseView:true};
+}
+async function writeResponse(connection,document,revision,options){
+  if(options.response==='none')return {revision};
+  if(options.response==='compact')return caseView(connection,document,revision,options.caseId,options.mediaRole);
+  return {revision,state:await hydrate(connection,document)};
 }
 
 const setupSql = `
@@ -199,17 +243,29 @@ class CentralStorage {
     await db.query('SELECT pg_advisory_xact_lock(73374021)');
     await db.query(setupSql);
   });}
-  async getCaseView(caseId,knownRevision=null){
+  async getCaseView(caseId,knownRevision=null,mediaRole=null){
     if(Number.isSafeInteger(knownRevision)){
       const {rows:[version]}=await this.pool.query('SELECT revision FROM snagging_state WHERE singleton');
       if(Number(version.revision)===knownRevision)return {revision:knownRevision,unchanged:true};
     }
     const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
-    const keys=['id','reference','tenantName','building','site','client','contact','request','quotationReference','inspection','reinstatement','order','ordered','step'];
-    const records=row.document.cases.map(c=>({...Object.fromEntries(keys.filter(k=>typeof c[k]==='string'||typeof c[k]==='number').map(k=>[k,c[k]])),summaryOnly:true,searchTerms:[...(c.snags||[]).flatMap(s=>[s.ref,s.description,s.notes]),...(c.bids||[]).flatMap(b=>[b.reference,b.supplier]),...(c.history||[]).map(h=>h.event)].filter(v=>typeof v==='string').join(' ')}));
-    const chosen=caseId&&row.document.cases.find(c=>c.id===caseId);
-    if(chosen)records[records.findIndex(c=>c.id===caseId)]=await hydrate(this.pool,chosen);
-    return {revision:Number(row.revision),state:{cases:records,catalog:row.document.catalog},caseView:true};
+    return caseView(this.pool,row.document,Number(row.revision),caseId,mediaRole);
+  }
+  async getPacked(hydrateIds=[]){
+    const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
+    if(hydrateIds.length){
+      const selected=new Set(hydrateIds);
+      row.document.cases=await Promise.all(row.document.cases.map(c=>selected.has(c.id)?hydrate(this.pool,c):c));
+    }
+    return {revision:Number(row.revision),state:row.document};
+  }
+  async hydrateProjection(value){return hydrate(this.pool,value);}
+  async getAttachment(caseId,digest,metadataOnly=false){
+    const {rows:[row]}=await this.pool.query("SELECT record FROM snagging_state CROSS JOIN LATERAL jsonb_array_elements(document->'cases') AS records(record) WHERE singleton AND record->>'id'=$1",[caseId]);
+    const record=row?.record;
+    if(!record||!attachmentIds(record).has(digest))return null;
+    const {rows:[file]}=await this.pool.query(metadataOnly?'SELECT mime FROM snagging_attachment WHERE digest=$1':'SELECT mime, content FROM snagging_attachment WHERE digest=$1',[digest]);
+    return file||null;
   }
   async get(knownRevision=null){
     if(Number.isSafeInteger(knownRevision)){
@@ -219,7 +275,7 @@ class CentralStorage {
     const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
     return {revision:Number(row.revision),state:await hydrate(this.pool,row.document)};
   }
-  async deleteCases(expected,caseIds,actor){
+  async deleteCases(expected,caseIds,actor,options={}){
     if(!Number.isSafeInteger(expected)||expected<0)throw new StorageError(400,'A valid revision is required.');
     if(!Array.isArray(caseIds)||!caseIds.length||caseIds.length>100||caseIds.some(id=>typeof id!=='string'||!/^SG-[A-Z0-9-]{1,40}$/i.test(id))||new Set(caseIds).size!==caseIds.length)
       throw new StorageError(400,'Select one or more valid case IDs.');
@@ -236,7 +292,7 @@ class CentralStorage {
       if(remainingAttachments.size)await db.query('DELETE FROM snagging_attachment WHERE NOT (digest=ANY($1::text[]))',[[...remainingAttachments]]);
       else await db.query('DELETE FROM snagging_attachment');
       await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,actor,'delete-cases',JSON.stringify({deletedCaseIds:caseIds})]);
-      return {revision,state:await hydrate(db,updated),deletedCaseIds:caseIds};
+      return {...await writeResponse(db,updated,revision,options),deletedCaseIds:caseIds};
     });
   }
   async synchronizeBoqPrices(){
@@ -286,7 +342,7 @@ class CentralStorage {
       return {revision,itemCount,catalogCount,caseIds:[...affected]};
     });
   }
-  async write(expected,incoming,actor,mode){
+  async write(expected,incoming,actor,mode,options={}){
     if(!Number.isSafeInteger(expected)||expected<0)throw new StorageError(400,'A valid revision is required.');
     validateState(incoming);
     return withTransaction(this.pool,async db=>{
@@ -294,7 +350,11 @@ class CentralStorage {
       if(Number(row.revision)!==expected)throw new StorageError(409,'Another device saved changes. Reload the live records, then retry.');
       const current=row.document||empty;
       const attachments=new Map();
-      const packed=storeAttachments(incoming,attachments);
+      const storedById=new Map(current.cases.map(c=>[c.id,c]));
+      const packed=options.trustedReferences?{
+        ...incoming,cases:incoming.cases.map(c=>storeAttachments(c,attachments,attachmentIds(storedById.get(c.id)))),
+        catalog:storeAttachments(incoming.catalog,attachments)
+      }:storeAttachments(incoming,attachments);
       let candidate;
       if(mode==='migration'){
         const existing=new Map(current.cases.map(c=>[c.id,c]));
@@ -327,13 +387,29 @@ class CentralStorage {
       const prior=new Map(current.cases.map(c=>[c.id,canonical(c)]));
       const changed=updated.cases.filter(c=>prior.get(c.id)!==canonical(c)).map(c=>c.id);
       const catalogChanged=canonical(current.catalog)!==canonical(updated.catalog);
-      if(!changed.length&&!catalogChanged)return {revision:expected,state:await hydrate(db,current)};
+      if(!changed.length&&!catalogChanged)return writeResponse(db,current,expected,options);
       const revision=expected+1;
-      await db.query('UPDATE snagging_state SET revision=$1, document=$2::jsonb WHERE singleton',[revision,JSON.stringify(updated)]);
+      // The singleton document format is retained for compatibility. Ordinary edits update only
+      // the selected case path rather than sending the entire document back to PostgreSQL.
+      const index=changed.length===1?updated.cases.findIndex(c=>c.id===changed[0]):-1;
+      const sameOrder=updated.cases.length===current.cases.length&&updated.cases.every((c,i)=>c.id===current.cases[i].id);
+      if(options.trustedReferences&&!catalogChanged&&sameOrder&&index>=0){
+        await db.query("UPDATE snagging_state SET revision=$1, document=jsonb_set(jsonb_set(document,ARRAY['cases',$2::text],$3::jsonb),'{sequence}',to_jsonb($4::bigint),true) WHERE singleton",[revision,String(index),JSON.stringify(updated.cases[index]),updated.sequence]);
+      }else{
+        await db.query('UPDATE snagging_state SET revision=$1, document=$2::jsonb WHERE singleton',[revision,JSON.stringify(updated)]);
+      }
       await db.query('INSERT INTO snagging_audit(revision,actor,action,changes) VALUES($1,$2,$3,$4::jsonb)',[revision,actor,mode,JSON.stringify({caseIds:changed,catalogChanged})]);
-      return {revision,state:await hydrate(db,updated)};
+      return writeResponse(db,updated,revision,options);
     });
   }
 }
 
-module.exports={CentralStorage,StorageError,validateState,reconcileReferences,storeAttachments,restoreAttachments,synchronizeVendorBudgets,validateNewPhoto};
+function committedInspection(payload,state){
+  if(!Array.isArray(payload.changed)||payload.changed.length!==1)return null;
+  const item=payload.changed[0],operationId=item?.appendInspection?.activity?.operationId;
+  if(typeof operationId!=='string'||!(/^[a-f0-9-]{36}$/i.test(operationId)))return null;
+  const record=state.cases.find(c=>c.id===item.id);
+  return record?.history?.some(h=>h.operationId===operationId)?record.id:null;
+}
+module.exports={committedInspection,caseMediaLinks,unpackCaseMedia,summarizeCase,CentralStorage,StorageError,validateState,reconcileReferences,storeAttachments,restoreAttachments,synchronizeVendorBudgets,validateNewPhoto};
+
