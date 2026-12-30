@@ -1,7 +1,7 @@
 'use strict';
 const {StorageError}=require('./central-storage');
 const {supplierStage}=require('./central-accounts');
-const {approvedRate}=require('./boq-pricing');
+const {rahatiClientBoqRate}=require('./boq-pricing');
 
 const inputText=(value,length=1000)=>typeof value==='string'?value.trim().slice(0,length):'';
 const cents=value=>Math.round(value*100);
@@ -74,7 +74,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=null) {
     const suppliedCustomerRates=Array.isArray(body.customerRates)?body.customerRates:c.snags.map(()=>null);
     const customerRates=c.snags.map((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
-      return nonBoq?suppliedCustomerRates[index]??null:approvedRate(line,catalog);
+      return nonBoq?suppliedCustomerRates[index]??null:rahatiClientBoqRate(line,catalog,c.id,index);
     });
     if(suppliedCustomerRates.length!==c.snags.length||c.snags.some((line,index)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'),rate=customerRates[index];
@@ -153,3 +153,4 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=null) {
   throw new StorageError(403,'This case is no longer open for this supplier action.');
 }
 module.exports={applySupplierAction,supplierNoticeTarget,reviewBoqCorrection};
+
