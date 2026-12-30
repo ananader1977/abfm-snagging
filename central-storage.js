@@ -251,6 +251,10 @@ class CentralStorage {
     const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
     return caseView(this.pool,row.document,Number(row.revision),caseId,mediaRole);
   }
+  async getRevision(){
+    const {rows:[row]}=await this.pool.query('SELECT revision FROM snagging_state WHERE singleton');
+    return Number(row.revision);
+  }
   async getPacked(hydrateIds=[]){
     const {rows:[row]}=await this.pool.query('SELECT revision, document FROM snagging_state WHERE singleton');
     if(hydrateIds.length){

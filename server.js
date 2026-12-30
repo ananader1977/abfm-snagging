@@ -6,7 +6,7 @@ const {isDeepStrictEqual}=require('node:util');
 const appIcons = require('./pwa-icons');
 const {Pool}=require('pg');
 const {CentralStorage,StorageError,unpackCaseMedia,committedInspection}=require('./central-storage');
-const {assignedRecords,passwordDigest,verifyPassword}=require('./central-accounts');
+const {assignedRecords,supplierCaseSummary,passwordDigest,verifyPassword}=require('./central-accounts');
 const {applySupplierAction,supplierNoticeTarget,reviewBoqCorrection}=require('./supplier-workflow');
 const {financialSummary}=require('./financial-summary');
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required for centralized storage.');
@@ -350,10 +350,26 @@ async function stateApi(req,res,pathname,session){
   }
   if(req.method==='GET'&&pathname==='/api/assigned'){
     if(identity.role==='abfm')return respondJson(res,403,{error:'Use the ABFM case workspace.'});
+    const params=new URL(req.url,'http://localhost').searchParams;
+    const compact=params.get('view')==='cases';
+    const known=params.get('revision');
+    if(compact&&known!==null&&/^\d+$/.test(known)&&Number.isSafeInteger(Number(known))){
+      const revision=await storage.getRevision();
+      if(revision===Number(known))return respondJson(res,200,{revision,unchanged:true});
+    }
     const {revision,state}=await storage.getPacked();
     const records=assignedRecords(state,identity).map(record=>({
       ...record,...(record.stage==='quotation'?{targetBudget:supplierNoticeTarget(state.cases.find(c=>c.id===record.id))}:{})
     }));
+    if(compact){
+      const chosen=params.get('case');
+      // Hydrate only the case actually selected by this authorized supplier.
+      const selected=records.find(record=>record.id===chosen);
+      const summaries=records.map(supplierCaseSummary);
+      if(selected)summaries[records.indexOf(selected)]=await storage.hydrateProjection(selected);
+      return respondJson(res,200,{revision,records:summaries,caseView:true});
+    }
+    // Existing open browser tabs retain the old API contract until refreshed.
     return respondJson(res,200,{revision,records:await storage.hydrateProjection(records)});
   }
   const deleteCasesWrite=pathname==='/api/delete-cases'&&req.method==='PUT';

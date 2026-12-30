@@ -3,7 +3,7 @@
 // Keep supplier workspace bindings separate from the helpers loaded by app.js.
 {
   let supplierState={revision:null,records:[]};
-  let openCase,supplierFormEdited=false;
+  let openCase,supplierFormEdited=false,assignedRequest=0,assignedController=null,supplierWriting=false;
   document.addEventListener('input',event=>{if(event.target.closest('form'))supplierFormEdited=true;});
   const showError=message=>{
     const target=$('supplierError');
@@ -21,22 +21,42 @@
     draftNoticeTimer=setTimeout(()=>{draftNotice.textContent='';},4500);
   }
 
-  async function loadAssigned(message=''){
-    const response=await fetch('/api/assigned',{cache:'no-store'});
-    const result=await response.json();
-    if(!response.ok)throw Error(result.error);
-    supplierState=result;
-    supplierFormEdited=false;
-    if(!result.records.some(record=>record.id===openCase))openCase=result.records[0]?.id;
-    renderAssigned(message);
-    $('supplierStatus').textContent='Connected to the server.';
+  async function loadAssigned(message='',poll=false){
+    if(poll&&(assignedController||supplierWriting||supplierFormEdited))return;
+    const token=++assignedRequest,caseId=openCase;
+    assignedController?.abort();
+    const controller=new AbortController();
+    assignedController=controller;
+    const params=new URLSearchParams({view:'cases'});
+    if(caseId)params.set('case',caseId);
+    if(poll&&supplierState.revision!==null&&(!caseId||!supplierState.records.find(record=>record.id===caseId)?.summaryOnly))params.set('revision',String(supplierState.revision));
+    try{
+      const response=await fetch('/api/assigned?'+params,{cache:'no-store',signal:controller.signal});
+      const result=await response.json().catch(()=>null);
+      if(token!==assignedRequest||caseId!==openCase||(poll&&(supplierFormEdited||supplierWriting)))return;
+      if(!response.ok)throw Error(result?.error||'Unable to load assigned cases. Please retry.');
+      if(result?.unchanged){$('supplierStatus').textContent='Connected to the server.';return;}
+      if(!Array.isArray(result?.records)||!Number.isSafeInteger(result.revision))throw Error('The server returned an incomplete case list. Please retry.');
+      supplierState=result;
+      supplierFormEdited=false;
+      if(openCase&&!result.records.some(record=>record.id===openCase))openCase=null;
+      renderAssigned(message);
+      $('supplierStatus').textContent='Connected to the server.';
+    }catch(error){
+      if(error.name==='AbortError'||token!==assignedRequest)return;
+      throw error;
+    }finally{if(token===assignedRequest)assignedController=null;}
   }
   async function supplierWrite(record,action,data){
-    const response=await fetch('/api/supplier-action',{method:'PUT',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({...data,caseId:record.id,revision:supplierState.revision,action})});
-    const result=await response.json();
-    if(!response.ok)throw Error(result.error||'The server did not confirm the save.');
-    return result.notifications||[];
+    supplierWriting=true;
+    assignedController?.abort();++assignedRequest;assignedController=null;
+    try{
+      const response=await fetch('/api/supplier-action',{method:'PUT',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({...data,caseId:record.id,revision:supplierState.revision,action})});
+      const result=await response.json().catch(()=>null);
+      if(!response.ok)throw Error(result?.error||'The server did not confirm the save.');
+      return result?.notifications||[];
+    }finally{supplierWriting=false;}
   }
   function wireSubmit(form,handler){
     form.onsubmit=async event=>{
@@ -219,7 +239,7 @@
       if(stageFilter.value!==''&&String(record.step)!==stageFilter.value)return false;
       if(!words.length)return true;
       const searchText=[record.id,record.tenantName,record.building,record.site,record.client,
-        record.quotationReference,record.inspection,record.reinstatement,steps[record.step],
+        record.quotationReference,record.inspection,record.reinstatement,steps[record.step],record.searchTerms,
         ...(record.items||[]).flatMap(item=>[item.ref,item.description]),
         ...(record.quotations||[]).map(quote=>quote.reference)].filter(Boolean).join(' ').toLocaleLowerCase();
       return words.every(word=>searchText.includes(word));
@@ -270,9 +290,16 @@
   stageFilter.addEventListener('change',resetCaseSearchPage);
   caseList.addEventListener('click',event=>{
     const button=event.target.closest('button[data-case-id]');
-    if(!button||button.disabled)return;
+    if(!button||button.disabled||supplierWriting)return;
+    if(openCase===button.dataset.caseId&&!supplierState.records.find(record=>record.id===openCase)?.summaryOnly)return;
+    if(supplierFormEdited&&!window.confirm('Leave this case without saving your current edits?'))return;
     openCase=button.dataset.caseId;
+    supplierFormEdited=false;
     renderAssigned();
+    loadAssigned().catch(error=>{
+      $('supplierStatus').textContent=error.message;
+      showError(error.message);
+    });
   });
   casePagination.addEventListener('click',event=>{
     const button=event.target.closest('button[data-page-step]');
@@ -307,6 +334,7 @@
     const detail=$('supplierDetail');
     const banner='<p role="status">'+e(message)+'</p><p id="supplierError" class="error" role="alert"></p>';
     if(!record){detail.innerHTML='<article><h1>'+(visible.length?'Select a case':'No matching cases')+'</h1>'+banner+'</article>';return;}
+    if(record.summaryOnly){detail.innerHTML='<article><h1>'+e(record.site||record.id)+'</h1><p role="status">Loading case details…</p>'+banner+'<button type="button" id="retrySupplierCase">Retry loading case</button></article>'; $('retrySupplierCase').onclick=()=>loadAssigned().catch(error=>showError(error.message));return;}
     const c={id:record.id,site:record.site,client:record.client,contact:record.contact,building:record.building,tenantName:record.tenantName||'',
       inspection:record.inspection,reinstatement:record.reinstatement,request:record.request,quotationReference:record.quotationReference,
       order:record.order,started:record.started,submitted:record.submitted,award:'Rahati Bayti',snags:record.items,rahatiQuotationDetails:record.quotations?.at(-1)?.details||{},rfq:{instructions:record.instructions,deadline:record.deadline}};
@@ -470,5 +498,5 @@
     $('supplierStatus').textContent=error.message;
     showError(error.message);
   });
-  setInterval(()=>{if(!document.hidden&&!supplierFormEdited&&!document.querySelector('dialog[open]'))loadAssigned().catch(error=>showError(error.message));},15000);
+  setInterval(()=>{if(!document.hidden&&!supplierFormEdited&&!document.querySelector('dialog[open]'))loadAssigned('',true).catch(error=>showError(error.message));},15000);
 }

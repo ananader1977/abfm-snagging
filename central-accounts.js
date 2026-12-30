@@ -70,4 +70,11 @@ function assignedRecords(state,user){
   if(user.role==='client')return state.cases.filter(c=>allowedClientCase(user,c)).map(clientCase);
   return [];
 }
-module.exports={assignedRecords,passwordDigest,verifyPassword,supplierStage};
+// Keep the existing case filters and search words, but exclude every binary attachment.
+function supplierCaseSummary(record){
+  const keys=['id','site','tenantName','building','client','step','stage','quotationReference','inspection','reinstatement'];
+  return {...Object.fromEntries(keys.filter(key=>record[key]!==undefined).map(key=>[key,record[key]])),summaryOnly:true,
+    searchTerms:[...(record.items||[]).flatMap(item=>[item.ref,item.description]),...(record.quotations||[]).map(quote=>quote.reference)].filter(Boolean).join(' ')};
+}
+module.exports={supplierCaseSummary,assignedRecords,passwordDigest,verifyPassword,supplierStage};
+
