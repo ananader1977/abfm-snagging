@@ -7,11 +7,6 @@ function approvedRate(line,catalog){
  const matches=catalog.filter(x=>x.ref===line.ref);
  return matches.length===1&&valid(matches[0].rate)?matches[0].rate:null;
 }
-// Explicit case-specific client quotation exception approved for item 13.
-function rahatiClientBoqRate(line,catalog,caseId,index){
- if(caseId==='SG-76A3C500'&&index===12&&line.ref==='Existing BOQ - 47'&&!nonBoq(line)&&/supply and apply wall painting/i.test(line.description||''))return 20.70;
- return approvedRate(line,catalog);
-}
 function synchronizeBoqPrices(state){
  const result={itemCount:0,bidCount:0,caseIds:[],unmatchedRefs:[]};
  if(!Array.isArray(state.catalog)||!state.catalog.length)return result;
@@ -29,7 +24,7 @@ function synchronizeBoqPrices(state){
    // Do not rewrite historical revisions whose quantities no longer reconcile.
    const actual=lines.reduce((s,l,i)=>s+Math.round(bid.rates[i]*l.qty*100),0);
    if(!valid(bid.total)||actual!==Math.round(bid.total*100))continue;
-   const rates=lines.map((l,i)=>nonBoq(l)?bid.customerRates?.[i]:rahatiClientBoqRate(l,state.catalog,c.id,i));
+   const rates=lines.map((l,i)=>nonBoq(l)?bid.customerRates?.[i]:approvedRate(l,state.catalog));
    if(!rates.every(valid))continue;
    const customerTotal=lines.reduce((s,l,i)=>s+Math.round(rates[i]*l.qty*100),0)/100;
    if(JSON.stringify(bid.customerRates)!==JSON.stringify(rates)||bid.customerTotal!==customerTotal){
@@ -40,5 +35,4 @@ function synchronizeBoqPrices(state){
  }
  result.caseIds=[...affected];result.unmatchedRefs=[...unmatched];return result;
 }
-module.exports={approvedRate,rahatiClientBoqRate,synchronizeBoqPrices};
-
+module.exports={approvedRate,synchronizeBoqPrices};

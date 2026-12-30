@@ -142,7 +142,7 @@
     const render=()=>{
       const client=view==='client';
       dialog.innerHTML=(client
-        ?rahatiQuotationDocument(c,quotation.reference,rahatiClientRates(c.snags,quotation.rates,quotation.customerRates||[],c.id),template,[],true)
+        ?rahatiQuotationDocument(c,quotation.reference,rahatiClientRates(c.snags,quotation.rates,quotation.customerRates||[]),template,[],true)
         :rahatiQuotationDocument(c,quotation.reference,quotation.rates,template,quotation.customerRates||[],false,true))+
         '<p><strong>'+(client?'Client-price quotation':'Actual-cost quotation')+'</strong></p>'+
         '<button class="actual secondary" type="button">Actual-cost quotation</button> <button class="client secondary" type="button">Client-price quotation</button> '+
@@ -395,7 +395,7 @@
       const customerRates=()=>record.items.map((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?readRate(quote.elements['customerRate'+i].value):null);
       const clientRates=()=>{
         const proposed=customerRates();
-        return rahatiClientRates(record.items,rates(),proposed,record.id);
+        return rahatiClientRates(record.items,rates(),proposed);
       };
       const suggest=(i)=>{
         const field=quote.elements['customerRate'+i];
