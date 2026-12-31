@@ -1815,13 +1815,16 @@ function render() {
     const quotationImport=form('vendorReturn',field('quotation','Previously issued Rahati quotation','file','accept=".pdf,.json,application/pdf,application/json"'),'Import Rahati quotation');
     panel='<section><h2>Review quotation</h2>';
     if(c.bids.length){
+      // Submissions are appended in chronological order; review the newest by default.
+      // Preserve every older submission for deliberate historical review.
+      const latestBidIndex=c.bids.length-1;
       const bidOptions=c.bids.map((bid,index)=>{
         const repeated=c.bids.some((other,otherIndex)=>otherIndex!==index&&other.supplier===bid.supplier&&other.reference===bid.reference);
         const version=repeated?' · Submission '+(c.bids.slice(0,index+1).filter(other=>other.supplier===bid.supplier&&other.reference===bid.reference).length):'';
-        return '<option value="'+index+'">'+e(bid.supplier+' · '+bid.reference+version)+'</option>';
+        return '<option value="'+index+'"'+(index===latestBidIndex?' selected':'')+'>'+e(bid.supplier+' · '+bid.reference+version)+'</option>';
       }).join('');
       panel+=form('award','<label>Quotation for review and approval<select name="bid">'+bidOptions+'</select></label>'+
-        '<div id="receivedQuoteDetails">'+receivedQuoteDetails(c,c.bids[0])+'</div>'+
+        '<div id="receivedQuoteDetails">'+receivedQuoteDetails(c,c.bids[latestBidIndex])+'</div>'+
         '<div class="case-report-actions">'+button('viewReceivedQuote','View Rahati quotation')+' '+
         button('receivedClientPreview','Preview ABFM client prices')+' '+button('quoteSummary','Download quotation summary · Excel')+'</div>'+
         optionalField('reason','Award justification (optional)'),'Send to CS approval');
