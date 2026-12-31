@@ -95,3 +95,18 @@ test('RFQ scope edits reject invalid or stale rows, unrelated fields, unauthoriz
  assert.throws(()=>applySupplierAction(c,rahati,data),e=>e.status===403);
  assert.equal(c.snags[0].unit,'LM');
 });
+
+test('supplier can reuse only its saved draft file on packed saves without hydrating existing media',()=>{
+ const c=example();
+ const stored={name:'quote.pdf',mime:'application/pdf',data:{$snaggingAttachment:'a'.repeat(64)}};
+ c.rahatiQuoteDraft={manualAttachment:stored};
+ const body={action:'quote-draft',reference:'RB-1',rates:[100],customerRates:[null],reuseDraftAttachment:true,manualAttachment:null};
+ assert.throws(()=>applySupplierAction(c,rahati,{...body,manualAttachment:{data:{$snaggingAttachment:'b'.repeat(64)}}}),e=>e.status===400);
+ applySupplierAction(c,rahati,body);
+ assert.deepEqual(c.rahatiQuoteDraft.manualAttachment,stored);
+ applySupplierAction(c,rahati,{...body,action:'quote'});
+ assert.deepEqual(c.bids[0].manualAttachment,stored);
+ assert.equal(c.bids[0].total,200);
+ const missing=example();
+ assert.throws(()=>applySupplierAction(missing,rahati,body),e=>e.status===400);
+});

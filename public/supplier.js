@@ -27,7 +27,7 @@
     assignedController?.abort();
     const controller=new AbortController();
     assignedController=controller;
-    const params=new URLSearchParams({view:'cases'});
+    const params=new URLSearchParams({view:'cases',media:'links'});
     if(caseId)params.set('case',caseId);
     if(poll&&supplierState.revision!==null&&(!caseId||!supplierState.records.find(record=>record.id===caseId)?.summaryOnly))params.set('revision',String(supplierState.revision));
     try{
@@ -79,7 +79,7 @@
     document.title=name;
     window.addEventListener('afterprint',restore,{once:true});
     timer=setTimeout(restore,120000);
-    window.print();
+    printFullPhotos();
   }
   function correctionPanel(record){
     const show=x=>'<div class="boq-correction-card"><strong>'+e(x.status==='pending'?'Pending ABFM approval':x.status==='approved'?'Approved correction':'Rejected correction')+'</strong><p class="'+(x.status==='rejected'?'':'boq-excluded')+'">'+e(x.original.ref+' · '+x.original.description+' · '+x.original.qty+' '+x.original.unit)+'</p><p>'+e(x.replacement.ref+' · '+x.replacement.description+' · '+x.qty+' '+x.replacement.unit)+'</p><p>Proposed actual rate: '+money(x.actualRate)+'</p><p>'+e(x.reason)+'</p>'+(x.reviewReason?'<p>'+e(x.reviewReason)+'</p>':'')+'</div>';
@@ -165,7 +165,7 @@
     dialog.showModal();
   }
   function downloadManualQuote(file){
-    if(!file?.data?.startsWith('data:'))return;
+    if(!file?.data?.startsWith('data:')&&!isCaseMedia(file?.data))return;
     const link=document.createElement('a');
     link.href=file.data;link.download=String(file.name||'Rahati-quotation').replace(/[\\/]/g,'');
     document.body.append(link);link.click();link.remove();
@@ -196,7 +196,7 @@
       ]))+reinspectionSignatures(c,signed,record.verification)+'</div>'+
       '<button class="print" type="button">Print / Save PDF</button> <button class="dismiss secondary" type="button">Close</button>';
     document.body.append(dialog);
-    dialog.querySelector('.print').onclick=()=>window.print();
+    dialog.querySelector('.print').onclick=()=>printFullPhotos();
     dialog.querySelector('.dismiss').onclick=()=>dialog.close();
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.showModal();
@@ -450,8 +450,9 @@
         draftButton.disabled=submit.disabled=true;
         try{
           const fields=new FormData(quote),file=fields.get('manualQuote');
-          const manualAttachment=file?.size?await readManualQuote(file):draft?.manualAttachment||null;
-          await supplierWrite(record,'quote-draft',{...scopePayload(),reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),contractorRemarks:contractorRemarks(),template:fields.get('template'),details:quotationDetailValues(),manualAttachment});
+          const manualAttachment=file?.size?await readManualQuote(file):null;
+          const reuseDraftAttachment=!manualAttachment&&Boolean(draft?.manualAttachment);
+          await supplierWrite(record,'quote-draft',{...scopePayload(),reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),contractorRemarks:contractorRemarks(),template:fields.get('template'),details:quotationDetailValues(),manualAttachment,reuseDraftAttachment});
           showDraftSaved();
           await loadAssigned();
         }catch(error){showError(error.message);}
@@ -459,11 +460,12 @@
       };
       wireSubmit(quote,async fields=>{
         const file=fields.get('manualQuote');
-        const manualAttachment=file?.size?await readManualQuote(file):draft?.manualAttachment;
-        if(!manualAttachment)throw Error('Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
+        const manualAttachment=file?.size?await readManualQuote(file):null;
+        const reuseDraftAttachment=!manualAttachment&&Boolean(draft?.manualAttachment);
+        if(!manualAttachment&&!reuseDraftAttachment)throw Error('Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
         const remarks=contractorRemarks();
         const notifications=await supplierWrite(record,'quote',{...scopePayload(),reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),contractorRemarks:remarks,
-          manualAttachment,template:fields.get('template'),details:quotationDetailValues()});
+          manualAttachment,reuseDraftAttachment,template:fields.get('template'),details:quotationDetailValues()});
         const notices=notifications.filter(n=>n.event==='contractor-remarks-submitted');
         await loadAssigned('Your actual-cost and client-price quotations were submitted to ABFM.'+(remarks.some(Boolean)?(notices.length&&notices.every(n=>n.status==='sent')?' Operations has been notified of the contractor remarks.':' Contractor remarks saved; Operations email delivery could not be confirmed.') : ''));
       });

@@ -18,6 +18,15 @@ function quotationAttachment(file){
     }
     return null;
 }
+function draftQuotationAttachment(c,body){
+  if(body.reuseDraftAttachment===true){
+    if(body.manualAttachment!=null||!c.rahatiQuoteDraft?.manualAttachment)
+      throw new StorageError(400,'Saved quotation attachment is unavailable. Refresh or attach a new file.');
+    // Use only the already stored draft attachment, never a digest supplied by the client.
+    return c.rahatiQuoteDraft.manualAttachment;
+  }
+  return quotationAttachment(body.manualAttachment);
+}
 function supplierNoticeTarget(caseRecord) {
   const lines=caseRecord.snags.filter(line=>line.source!=='Non-BOQ'&&!String(line.ref||'').startsWith('NBOQ-'));
   const centsTotal=lines.reduce((sum,line)=>sum+cents(line.rate*line.qty),0);
@@ -104,7 +113,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=null) {
     const contractorRemarks=contractorRemarksFor(c,body);
     const terms=Object.fromEntries(['date','validityDays','deliveryDays','completionDays'].map(key=>[key,inputText(body.details?.detailed?.[key],32)]));
     c.rahatiQuoteDraft={reference:inputText(body.reference,120),template:body.template==='standard'?'standard':'detailed',
-      terms,manualAttachment:quotationAttachment(body.manualAttachment),lines:c.snags.map((s,i)=>({ref:s.ref,qty:s.qty,unit:s.unit,description:s.description,rate:body.rates[i],customerRate:body.customerRates[i],contractorRemark:contractorRemarks[i]}))};
+      terms,manualAttachment:draftQuotationAttachment(c,body),lines:c.snags.map((s,i)=>({ref:s.ref,qty:s.qty,unit:s.unit,description:s.description,rate:body.rates[i],customerRate:body.customerRates[i],contractorRemark:contractorRemarks[i]}))};
     return;
   }
   if(body.action==='quote'&&stage==='quotation'){
@@ -129,7 +138,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=null) {
       return customerRates[index];
     });
     if(clientRates.some(rate=>!Number.isFinite(rate)||rate<0))throw new StorageError(400,'An approved ABFM BOQ price is missing. Contact Operations before submitting.');
-    const manualAttachment=quotationAttachment(body.manualAttachment);
+    const manualAttachment=draftQuotationAttachment(c,body);
     if(user.supplier==='Rahati Bayti'&&!manualAttachment)throw new StorageError(400,'Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
     const total=c.snags.reduce((sum,line,index)=>sum+cents(rates[index]*line.qty),0)/100;
     const customerTotal=c.snags.reduce((sum,line,index)=>sum+cents(clientRates[index]*line.qty),0)/100;

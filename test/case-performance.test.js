@@ -87,3 +87,46 @@ test('single-case compact write updates one JSONB path and never queries existin
   assert.equal(JSON.parse(update[1][2]).id,'SG-A');
   assert.ok(!queries.some(([sql])=>sql.includes('snagging_attachment')));
 });
+
+test('supplier media links expose only authorized projected attachments with no binary hydration',async()=>{
+ const {assignedRecords}=require('../central-accounts');
+ const identity={role:'rahati',supplier:'Rahati Bayti'};
+ const files=new Map();
+ const record=storeAttachments({...makeCase('SG-A'),step:3,rfq:{instructions:'Review'},
+   snags:[{...makeCase('SG-A').snags[0],after:'data:image/jpeg;base64,YWJj'}],
+   bids:[{supplier:'Other supplier',manualAttachment:{data:'data:application/pdf;base64,JVBERi0='}}],
+ },files);
+ const project=record=>assignedRecords({cases:[record]},identity)[0];
+ const links=caseMediaLinks(project(record),'SG-A','rahati');
+ const visible=record.snags[0].before.$snaggingAttachment,hidden=record.snags[0].after.$snaggingAttachment;
+ const other=record.bids[0].manualAttachment.data.$snaggingAttachment;
+ assert.match(links.items[0].before,/^\/api\/supplier-attachment\/SG-A\/[a-f0-9]{64}$/);
+ assert.equal(links.items[0].after,undefined);
+ assert.deepEqual(links.quotations,[]);
+ let binaryReads=0,recordToReturn=record;
+ const storage=new CentralStorage({query:async(sql,args)=>{
+   if(sql.includes('FROM snagging_state'))return {rows:[{record:recordToReturn}]};
+   if(sql.includes('FROM snagging_attachment')){binaryReads++;return {rows:[{mime:files.get(args[0]).mime,content:files.get(args[0]).bytes}]};}
+   throw Error(sql);
+ }});
+ assert.equal(await storage.getAttachment('SG-A',hidden,false,project),null);
+ assert.equal(await storage.getAttachment('SG-A',other,false,project),null);
+ assert.equal(binaryReads,0);
+ assert.equal((await storage.getAttachment('SG-A',visible,false,project)).mime,'image/png');
+ assert.equal(binaryReads,1);
+ recordToReturn={...record,step:0};
+ assert.equal(await storage.getAttachment('SG-A',visible,false,project),null);
+ assert.equal(binaryReads,1);
+});
+test('large supplier case uses small references instead of embedding original photos and quotations',()=>{
+ const {assignedRecords}=require('../central-accounts');
+ const photo='data:image/jpeg;base64,'+Buffer.alloc(150000,42).toString('base64');
+ const document='data:application/pdf;base64,'+Buffer.alloc(1000000,11).toString('base64');
+ const record={...makeCase('SG-A'),step:4,rfq:{},snags:Array.from({length:108},(_,i)=>({ref:'NBOQ-'+i,qty:1,before:photo})),bids:[{supplier:'Rahati Bayti',reference:'R',manualAttachment:{name:'quote.pdf',data:document}}]};
+ const identity={role:'rahati',supplier:'Rahati Bayti'},project=c=>assignedRecords({cases:[c]},identity)[0];
+ const packed=storeAttachments(record,new Map());
+ const linked=caseMediaLinks(project(packed),'SG-A','rahati');
+ assert.ok(JSON.stringify(linked).length<50000);
+ assert.ok(JSON.stringify(project(record)).length>22000000);
+ assert.match(linked.quotations[0].manualAttachment.data,/^\/api\/supplier-attachment\//);
+});

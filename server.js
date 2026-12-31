@@ -5,7 +5,7 @@ const path = require('node:path');
 const {isDeepStrictEqual}=require('node:util');
 const appIcons = require('./pwa-icons');
 const {Pool}=require('pg');
-const {CentralStorage,StorageError,unpackCaseMedia,committedInspection}=require('./central-storage');
+const {CentralStorage,StorageError,unpackCaseMedia,committedInspection,caseMediaLinks}=require('./central-storage');
 const {assignedRecords,supplierCaseSummary,passwordDigest,verifyPassword}=require('./central-accounts');
 const {applySupplierAction,supplierNoticeTarget,reviewBoqCorrection}=require('./supplier-workflow');
 const {financialSummary}=require('./financial-summary');
@@ -257,6 +257,7 @@ function requestRole(req,pathname){
   if(['/supplier','/supplier.js','/api/assigned','/api/supplier-action'].includes(pathname))return 'rahati';
   if(['/api/boq-correction-review','/api/case-metadata'].includes(pathname)&&refererPath.startsWith('/operations'))return 'operations';
   if(pathname.startsWith('/api/operations-attachment/'))return 'operations';
+  if(pathname.startsWith('/api/supplier-attachment/'))return 'rahati';
   if(['/operations','/operations.js','/api/operations-state','/api/operations-action','/api/operations-rahati-search'].includes(pathname))return 'operations';
   return 'abfm';
 }
@@ -325,10 +326,13 @@ async function stateApi(req,res,pathname,session){
     if(!account||account.role==='client')return respondJson(res,403,{error:'This account is disabled.'});
     identity=account;
   }
-  const attachmentRoute=pathname.match(/^\/api\/(case|operations)-attachment\/(SG-[A-Z0-9-]{1,40})\/([a-f0-9]{64})(\/preview)?$/i);
+  const attachmentRoute=pathname.match(/^\/api\/(case|operations|supplier)-attachment\/(SG-[A-Z0-9-]{1,40})\/([a-f0-9]{64})(\/preview)?$/i);
   if(attachmentRoute&&req.method==='GET'){
-    if(identity.role!==(attachmentRoute[1]==='operations'?'operations':'abfm'))return respondJson(res,403,{error:'This attachment requires an authorized case account.'});
-    return require('./case-media').serveAttachment(storage,res,attachmentRoute[2],attachmentRoute[3],Boolean(attachmentRoute[4]));
+    const role=attachmentRoute[1]==='operations'?'operations':attachmentRoute[1]==='supplier'?'rahati':'abfm';
+    if(identity.role!==role)return respondJson(res,403,{error:'This attachment requires an authorized case account.'});
+    // Enforce the same supplier-level field and case visibility as the assigned endpoint.
+    const mediaStorage=role==='rahati'?{getAttachment:(id,digest,metadataOnly)=>storage.getAttachment(id,digest,metadataOnly,record=>assignedRecords({cases:[record]},identity)[0])}:storage;
+    return require('./case-media').serveAttachment(mediaStorage,res,attachmentRoute[2],attachmentRoute[3],Boolean(attachmentRoute[4]));
   }
   if(pathname==='/api/operations-rahati-search'&&req.method==='GET'){
     if(identity.role!=='operations')return respondJson(res,403,{error:'Only Operations can search cases assigned to Rahati Bayti.'});
@@ -363,10 +367,10 @@ async function stateApi(req,res,pathname,session){
     }));
     if(compact){
       const chosen=params.get('case');
-      // Hydrate only the case actually selected by this authorized supplier.
+      // Only the selected case receives details; current clients request protected media links.
       const selected=records.find(record=>record.id===chosen);
       const summaries=records.map(supplierCaseSummary);
-      if(selected)summaries[records.indexOf(selected)]=await storage.hydrateProjection(selected);
+      if(selected)summaries[records.indexOf(selected)]=params.get('media')==='links'&&identity.role==='rahati'?caseMediaLinks(selected,selected.id,'rahati'):await storage.hydrateProjection(selected);
       return respondJson(res,200,{revision,records:summaries,caseView:true});
     }
     // Existing open browser tabs retain the old API contract until refreshed.
@@ -638,7 +642,7 @@ async function stateApi(req,res,pathname,session){
   }
   if(mode==='supplier'){
     if(identity.role!=='rahati')return respondJson(res,403,{error:'Only the assigned supplier can submit this action.'});
-    const {revision,state}=await storage.getPacked([payload.caseId]);
+    const {revision,state}=await storage.getPacked();
     if(revision!==payload.revision)return respondJson(res,409,{error:'The case changed on another device. Reload before submitting.'});
     const record=state.cases.find(c=>c.id===payload.caseId);
     if(!record)return respondJson(res,404,{error:'Assigned case not found.'});

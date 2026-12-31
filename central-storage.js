@@ -145,7 +145,7 @@ const mediaPattern=/^\/api\/(case|operations)-attachment\/(SG-[A-Z0-9-]{1,40})\/
 function caseMediaLinks(value,caseId,role){
   if(Array.isArray(value))return value.map(item=>caseMediaLinks(item,caseId,role));
   if(!value||typeof value!=='object')return value;
-  if(value.$snaggingAttachment)return '/api/'+(role==='operations'?'operations':'case')+'-attachment/'+encodeURIComponent(caseId)+'/'+value.$snaggingAttachment;
+  if(value.$snaggingAttachment)return '/api/'+(role==='operations'?'operations':role==='rahati'?'supplier':'case')+'-attachment/'+encodeURIComponent(caseId)+'/'+value.$snaggingAttachment;
   return Object.fromEntries(Object.entries(value).map(([key,item])=>[key,caseMediaLinks(item,caseId,role)]));
 }
 function unpackCaseMedia(value,caseId,original){
@@ -264,10 +264,11 @@ class CentralStorage {
     return {revision:Number(row.revision),state:row.document};
   }
   async hydrateProjection(value){return hydrate(this.pool,value);}
-  async getAttachment(caseId,digest,metadataOnly=false){
+  async getAttachment(caseId,digest,metadataOnly=false,project=null){
     const {rows:[row]}=await this.pool.query("SELECT record FROM snagging_state CROSS JOIN LATERAL jsonb_array_elements(document->'cases') AS records(record) WHERE singleton AND record->>'id'=$1",[caseId]);
     const record=row?.record;
-    if(!record||!attachmentIds(record).has(digest))return null;
+    const permitted=record&&(project?project(record):record);
+    if(!permitted||!attachmentIds(permitted).has(digest))return null;
     const {rows:[file]}=await this.pool.query(metadataOnly?'SELECT mime FROM snagging_attachment WHERE digest=$1':'SELECT mime, content FROM snagging_attachment WHERE digest=$1',[digest]);
     return file||null;
   }

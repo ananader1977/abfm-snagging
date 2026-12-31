@@ -265,7 +265,7 @@ async function readPhoto(file) {
   throw Error('This photo could not be compressed to 250 KB. Choose a smaller photo.');
 }
 
-const isCaseMedia=src=>typeof src==='string'&&/^\/api\/(?:case|operations)-attachment\/SG-[A-Z0-9-]{1,40}\/[a-f0-9]{64}$/i.test(src);
+const isCaseMedia=src=>typeof src==='string'&&/^\/api\/(?:case|operations|supplier)-attachment\/SG-[A-Z0-9-]{1,40}\/[a-f0-9]{64}$/i.test(src);
 const isPhotoSource=src=>typeof src==='string'&&(/^data:image\//.test(src)||isCaseMedia(src));
 const photo = (src,label) => {
   if(!src)return '';
