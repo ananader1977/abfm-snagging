@@ -438,7 +438,7 @@ function quotationAllowed(c,bid) {
 const priceGateMessage = 'Check the quotation rates and quantities. Approved ABFM BOQ prices apply to BOQ lines; Rahati proposed customer prices apply to Non-BOQ lines.';
 const changedRate = (snag, vendorRate) => Number.isFinite(snag.budget) && cents(snag.budget)!==cents(vendorRate);
 function suggestedClientPrice(actual) {
-  return Number.isFinite(actual)?(Math.ceil(cents(actual)*1211/1000)/100).toFixed(2):'';
+  return Number.isFinite(actual)?(Math.ceil(cents(actual)*13/10)/100).toFixed(2):'';
 }
 // A suggestion is only live until the user edits it or it is saved.
 // Explicitly cleared manual fields stay blank until the user enters a price.
@@ -2027,7 +2027,10 @@ function render() {
           delete client.dataset.manualClientRate;
           delete client.dataset.suggested;
           if(draft||saved)retainClientRate(client,draft?draft.customerRates?.[i]:saved.customerRates?.[i]);
-          else client.value='';
+          else {
+            client.value='';
+            if(rahati)suggestClientRate(client,readRate(input.value));
+          }
           customerInputs[i].parentElement.hidden=!rahati;
           customerInputs[i].disabled=!rahati;
         }

@@ -18,8 +18,10 @@ function harness(catalog){
 test('manual, saved and explicit zero client rates cannot be overwritten by automatic uplift',()=>{
  const h=harness([]);
  const input={value:'',dataset:{}};
- h.suggestClientRate(input,3);assert.equal(input.value,'3.64');
- h.suggestClientRate(input,360);assert.equal(input.value,'435.96');
+ h.suggestClientRate(input,100);assert.equal(input.value,'130.00');
+ h.suggestClientRate(input,1.01);assert.equal(input.value,'1.32');
+ h.suggestClientRate(input,3);assert.equal(input.value,'3.90');
+ h.suggestClientRate(input,360);assert.equal(input.value,'468.00');
  input.value='890';h.markClientRateManual(input);h.suggestClientRate(input,400);assert.equal(input.value,'890');
  input.value='';h.markClientRateManual(input);h.suggestClientRate(input,400);assert.equal(input.value,'');
  h.retainClientRate(input,0);h.suggestClientRate(input,600);assert.equal(Number(input.value),0);

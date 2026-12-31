@@ -96,7 +96,7 @@
       '<label>Delivery period from receipt of P.O. and permit (days)<input name="deliveryDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.deliveryDays||'')+'"></label>'+
       '<label>Work completion period from permit and advance payment (days)<input name="completionDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.completionDays||'')+'"></label></fieldset>';
     const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-    const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> New, empty client prices are suggested at actual cost plus 21.1%. Manual and saved prices are retained; enter 0 if not quoting.</p>':'';
+    const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> New client prices default to actual cost plus 30%. You can overwrite and save any valid price, including 0 if not quoting. Saved prices are retained.</p>':'';
     const editableScope=record.step===3;
     const lines=record.items.map((line,i)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');

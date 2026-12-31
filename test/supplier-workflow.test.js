@@ -110,3 +110,17 @@ test('supplier can reuse only its saved draft file on packed saves without hydra
  const missing=example();
  assert.throws(()=>applySupplierAction(missing,rahati,body),e=>e.status===400);
 });
+
+test('Non-BOQ client price overrides below or above suggested markup and zero can be saved and submitted',()=>{
+ const c=example();
+ c.snags.push({ref:'NBOQ-001',source:'Non-BOQ',qty:2},{ref:'NBOQ-002',source:'Non-BOQ',qty:1},{ref:'NBOQ-003',source:'Non-BOQ',qty:1});
+ const payload={reference:'RB-OVERRIDE',rates:[70,100,100,100],customerRates:[null,110,160,0]};
+ applySupplierAction(c,rahati,{...payload,action:'quote-draft'});
+ assert.deepEqual(c.rahatiQuoteDraft.lines.map(line=>line.customerRate),[null,110,160,0]);
+ const saved=assignedRecords({cases:[c]},rahati)[0].quoteDraft;
+ assert.deepEqual(saved.lines.map(line=>line.customerRate),[null,110,160,0]);
+ applySupplierAction(c,rahati,{...payload,action:'quote',manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
+ assert.deepEqual(c.bids[0].customerRates,[121,110,160,0]);
+ assert.equal(c.bids[0].customerTotal,622);
+ assert.equal(c.bids[0].total,540);
+});
