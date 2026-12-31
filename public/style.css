@@ -836,3 +836,36 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 
 /* RFQ six-column client layout */
 .rfq-table col:nth-child(1){width:8%}.rfq-table col:nth-child(2){width:33%}.rfq-table col:nth-child(3){width:19%}.rfq-table col:nth-child(4){width:24%}.rfq-table col:nth-child(5){width:8%}.rfq-table col:nth-child(6){width:8%}.rfq-table th{background:#ffc000;text-align:center}.rfq-table td{background:#fff;text-align:center}.rfq-table td:nth-child(4){text-align:center}.rfq-table td:nth-child(6){text-align:center}
+
+/* Client-price quotation: print only the formal quote, never background case data.
+   Keep actual-cost / comparison and other report previews unchanged. */
+@media print {
+  html:has(body > dialog.rahati-quotation-dialog[open] > .rahati-client-price),
+  body:has(> dialog.rahati-quotation-dialog[open] > .rahati-client-price) {
+    display:block!important;
+    margin:0!important;
+    padding:0!important;
+    height:auto!important;
+    overflow:visible!important;
+    background:#fff!important;
+  }
+  body:has(> dialog.rahati-quotation-dialog[open] > .rahati-client-price) > :not(dialog.rahati-quotation-dialog[open]:has(> .rahati-client-price)) {
+    display:none!important;
+  }
+  dialog.rahati-quotation-dialog[open]:has(> .rahati-client-price) {
+    display:block!important;
+    position:static!important;
+    inset:auto!important;
+    width:100%!important;
+    max-width:none!important;
+    height:auto!important;
+    max-height:none!important;
+    margin:0!important;
+    padding:0!important;
+    border:0!important;
+    overflow:visible!important;
+  }
+  dialog.rahati-quotation-dialog[open]:has(> .rahati-client-price) > :not(.rahati-client-price) {
+    display:none!important;
+  }
+}
