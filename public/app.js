@@ -412,8 +412,16 @@ function rahatiClientRates(lines,actual,proposed){return lines.map((line,i)=>isN
 function rahatiActualDocumentRates(lines,actual,proposed){return lines.map((line,i)=>actual[i]);}
 function customerPrice(bid,index) {const rate=bid?.customerRates?.[index];return Number.isFinite(rate)?rate:null;}
 function isNonBoq(snag){return snag.source==='Non-BOQ'||String(snag.ref||'').startsWith('NBOQ-');}
+function quotationScopeAligned(lines,bid) {
+  if(!bid||!Array.isArray(bid.rates)||!lines.length||bid.rates.length!==lines.length||!Number.isFinite(bid.total)||!lines.every((line,i)=>Number.isFinite(line.qty)&&line.qty>0&&Number.isFinite(bid.rates[i])&&bid.rates[i]>=0))return false;
+  return lines.reduce((sum,line,i)=>sum+cents(amount(bid.rates[i],line.qty)),0)===cents(bid.total);
+}
+function currentRahatiBid(c) {
+  const awarded=c.bids?.[c.awardedBid];
+  return awarded?.supplier==='Rahati Bayti'?awarded:c.bids?.findLast(bid=>bid.supplier==='Rahati Bayti');
+}
 function budgetUplift(c,bid) {
-  if(!bid||!Array.isArray(bid.rates)||bid.rates.length!==c.snags.length||
+  if(!quotationScopeAligned(c.snags,bid)||
     !c.snags.every((snag,index)=>Number.isFinite(snag.qty)&&snag.qty>0&&Number.isFinite(bid.rates[index])&&
       (isNonBoq(snag)&&bid.supplier==='Rahati Bayti'?Number.isFinite(customerPrice(bid,index)):Number.isFinite(snag.rate))))return null;
   const budget=c.snags.reduce((sum,snag,index)=>sum+cents(amount(bid.rates[index],snag.qty)),0);
@@ -430,6 +438,23 @@ const priceGateMessage = 'Check the quotation rates and quantities. Approved ABF
 const changedRate = (snag, vendorRate) => Number.isFinite(snag.budget) && cents(snag.budget)!==cents(vendorRate);
 function suggestedClientPrice(actual) {
   return Number.isFinite(actual)?(Math.ceil(cents(actual)*1211/1000)/100).toFixed(2):'';
+}
+// A suggestion is only live until the user edits it or it is saved.
+// Explicitly cleared manual fields stay blank until the user enters a price.
+function retainClientRate(field,value) {
+  if(!field)return;
+  field.value=value??'';
+  markClientRateManual(field);
+}
+function markClientRateManual(field) {
+  if(!field)return;
+  delete field.dataset.suggested;
+  field.dataset.manualClientRate='true';
+}
+function suggestClientRate(field,actual) {
+  if(!field||field.dataset.manualClientRate==='true'||(field.value!==''&&field.dataset.suggested!=='true'))return;
+  field.value=suggestedClientPrice(actual);
+  field.dataset.suggested='true';
 }
 function rahatiBudgetNotice(c,rates,budgets,customerRates=[]) {
   let actual=0, selling=0;
@@ -884,11 +909,15 @@ async function downloadQuotationExcel(dialog,filename,c,tenant) {
 function quotationSummaryData(c,reviewedBid) {
   const awarded=c.bids[c.awardedBid];
   const bid=reviewedBid||awarded||c.bids.at(-1);
-  if(!bid||!Number.isFinite(bid.total)||!c.snags.every(line=>Number.isFinite(line.rate)))return null;
+  if(!bid||!Number.isFinite(bid.total))return null;
+  // For Rahati, use the same submitted Non-BOQ client rates and approved BOQ rates as the client quotation and financial summary.
+  const uplift=bid.supplier==='Rahati Bayti'?budgetUplift(c,bid):null;
+  if(bid.supplier==='Rahati Bayti'?!uplift:!c.snags.every(line=>Number.isFinite(line.rate)))return null;
+  const selling=uplift?uplift.selling/100:total(c);
   return {lines:[
     ['Quotation summary'],
     ['Quotation reference','Case ID','Client','Property / location','Supplier','Supplier quotation reference','Supplier selection','Total supplier cost (AED, excl. VAT)','Total ABFM selling price (AED, excl. VAT)'],
-    [quotationFields(c,false).reference,c.id,c.client,c.site,bid.supplier,bid.reference,bid===awarded?'Awarded':reviewedBid?'Selected quotation':'Latest quotation received',bid.total,total(c)]
+    [quotationFields(c,false).reference,c.id,c.client,c.site,bid.supplier,bid.reference,bid===awarded?'Awarded':reviewedBid?'Selected quotation':'Latest quotation received',bid.total,selling]
   ],classNames:new Set([2]),pictures:[]};
 }
 
@@ -1007,7 +1036,7 @@ function showRecordedRahatiQuotation(c,bid,view='actual') {
   const quoteCase={...c,rahatiQuotationDetails:{...c.rahatiQuotationDetails,...(bid.details||{})}};
   const rates=Array.isArray(bid.rates)?bid.rates:[];
   const customerRates=Array.isArray(bid.customerRates)?bid.customerRates:[];
-  if(rates.length!==c.snags.length)return;
+  if(!quotationScopeAligned(c.snags,bid)){$('error').textContent='This submitted quotation no longer matches the current scope. Refer to its original attachment for the historical price.';return;}
   const finalCustomerRates=rahatiClientRates(c.snags,rates,customerRates);
   const dialog=document.createElement('dialog');
   dialog.className='rahati-quotation-dialog';
@@ -1109,8 +1138,8 @@ const inspectionHeaderFields=[
 ];
 const inspectionItems=c=>c.snags.length?c.snags:[{location:c.site,notes:'No reinstatement work is required.'}];
 const hasRahatiClientPreview=c=>{
-  const bid=c.bids?.findLast(item=>item.supplier==='Rahati Bayti');
-  return Boolean(bid&&c.snags.every((snag,index)=>!isNonBoq(snag)||Number.isFinite(customerPrice(bid,index))));
+  const bid=currentRahatiBid(c);
+  return Boolean(budgetUplift(c,bid));
 };
 function inspectionFields(c) {
   const fields={building:c.building||c.site,location:c.site,tenant:c.tenantName||'',date:c.date||'',task:c.inspection||c.id,engineer:c.engineer||'',lessee:'',ackDate:'',remarks:''};
@@ -1529,7 +1558,8 @@ function report(c,type,selectedRahatiBid) {
   const tenant=type==='Tenant quotation';
   const quote=tenant||type==='DP World quotation';
   const rahatiPreview=type==='Rahati Client Preview';
-  const rahatiBid=rahatiPreview?(selectedRahatiBid||c.bids.findLast(item=>item.supplier==='Rahati Bayti')):null;
+  const rahatiBid=rahatiPreview?(selectedRahatiBid||currentRahatiBid(c)):null;
+  if(rahatiPreview&&!budgetUplift(c,rahatiBid)){$('error').textContent='The submitted quotation does not match the current scope or has missing prices. Refer to its original attachment.';return;}
   const clientPreview=rahatiBid?{...c,rahatiQuotationDetails:{...c.rahatiQuotationDetails,...(rahatiBid.details||{})}}:null;
   const clientPreviewRates=rahatiBid?rahatiClientRates(c.snags,rahatiBid.rates||[],rahatiBid.customerRates||[]):[];
   const wcr=type.includes('WCR');
@@ -1597,16 +1627,17 @@ function report(c,type,selectedRahatiBid) {
   dialog.showModal();
 }
 function bidComparison(c, useSnagNumbers=false) {
-  const rahati=c.bids.filter(bid=>bid.supplier==='Rahati Bayti'),latest=rahati.at(-1),uplift=budgetUplift(c,latest);
+  const latest=currentRahatiBid(c),uplift=budgetUplift(c,latest);
   const summary=uplift?'<p>Combined Rahati actual cost '+money(uplift.budget/100)+' · Combined customer selling '+money(uplift.selling/100)+' · '+((uplift.selling/uplift.budget-1)*100).toFixed(2)+'% uplift'+(uplift.meets?' · Meets pricing target':' · Below pricing target')+'</p>':'';
-  const notice=latest?rahatiBudgetNotice(c,latest.rates,c.snags.map(s=>vendorBudget(s,activeBoq())),latest.customerRates||[]):null;
+  const notice=uplift?rahatiBudgetNotice(c,latest.rates,c.snags.map(s=>vendorBudget(s,activeBoq())),latest.customerRates||[]):null;
   const flag=notice?'<p class="'+(notice.over?'error':'meta')+'">Combined target check: '+e(notice.text)+'</p>':'';
+  const bidUplifts=new Map(c.bids.map(bid=>[bid,budgetUplift(c,bid)]));
   return summary+flag+caseRows(['Supplier / quotation',useSnagNumbers?'Snag No.':'ABFM Ref.','Vendor Budget','Rahati actual cost / unit','ABFM BOQ Price','Rahati proposed customer price / unit','Pricing check'],c.bids.flatMap(b=>c.snags.map((s,i)=>{
-    const rate=b.rates[i], proposed=customerPrice(b,i), changed=b.supplier==='Rahati Bayti'&&changedRate(s,rate);
+    const rate=b.rates[i], proposed=customerPrice(b,i), changed=b.supplier==='Rahati Bayti'&&changedRate(s,rate), bidUplift=bidUplifts.get(b);
     const quoteRate=changed?'<strong class="error">'+money(rate)+' · Changed</strong>':money(rate);
     return [e(b.supplier+' / '+b.reference),useSnagNumbers?i+1:e(s.ref),Number.isFinite(s.budget)?money(s.budget):'Review',quoteRate,
       isNonBoq(s)?'N/A':Number.isFinite(s.rate)?money(s.rate):'Review',proposed===null?'—':money(proposed),
-      uplift?.meets?'Pass':'<strong class="error">Combined price is below target</strong>'];
+      !bidUplift?'Unavailable':bidUplift.meets?'Pass':'<strong class="error">Combined price is below target</strong>'];
   })));
 }
 function recommendAward(c,values){
@@ -1984,14 +2015,18 @@ function render() {
     const loadRates=()=>{
       const rahati=supplier==='Rahati Bayti';
       $('rahatiPrintOptions').hidden=!rahati;
-      const saved=latestBid(supplier);
+      const prior=latestBid(supplier);
+      const saved=quotationScopeAligned(c.snags,prior)?prior:null;
       const draft=drafts.get(supplier);
       fields.reference.value=draft?.reference??saved?.reference??'';
       inputs.forEach((input,i)=>{
         input.value=draft?.rates[i]??saved?.rates[i]??(rahati?budgets[i]??'':'');
         if(customerInputs[i]){
-          customerInputs[i].value=draft?.customerRates?.[i]??saved?.customerRates?.[i]??'';
-          delete customerInputs[i].dataset.suggested;
+          const client=customerInputs[i];
+          delete client.dataset.manualClientRate;
+          delete client.dataset.suggested;
+          if(draft||saved)retainClientRate(client,draft?draft.customerRates?.[i]:saved.customerRates?.[i]);
+          else client.value='';
           customerInputs[i].parentElement.hidden=!rahati;
           customerInputs[i].disabled=!rahati;
         }
@@ -2006,10 +2041,10 @@ function render() {
     };
     inputs.forEach((input,i)=>input.addEventListener('input',()=>{
       const client=customerInputs[i];
-      if(supplier==='Rahati Bayti'&&client&&(client.value===''||client.dataset.suggested==='true')){client.value=suggestedClientPrice(readRate(input.value));client.dataset.suggested='true';}
+      if(supplier==='Rahati Bayti')suggestClientRate(client,readRate(input.value));
       updateTargetNotice();
     }));
-    customerInputs.filter(Boolean).forEach(input=>input.addEventListener('input',()=>{delete input.dataset.suggested;updateTargetNotice();}));
+    customerInputs.filter(Boolean).forEach(input=>{const edited=()=>{markClientRateManual(input);updateTargetNotice();};input.addEventListener('input',edited);input.addEventListener('change',edited);});
     fields.supplier.onchange=()=>{
       drafts.set(supplier,{reference:fields.reference.value,rates:inputs.map(input=>input.value),customerRates:customerInputs.map(input=>input?.value??null)});
       supplier=fields.supplier.value;

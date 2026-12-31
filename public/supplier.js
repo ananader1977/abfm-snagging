@@ -96,7 +96,7 @@
       '<label>Delivery period from receipt of P.O. and permit (days)<input name="deliveryDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.deliveryDays||'')+'"></label>'+
       '<label>Work completion period from permit and advance payment (days)<input name="completionDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.completionDays||'')+'"></label></fieldset>';
     const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
-    const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> Client price starts at actual cost plus 21.1%. You can adjust it or enter 0 if not quoting.</p>':'';
+    const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> New, empty client prices are suggested at actual cost plus 21.1%. Manual and saved prices are retained; enter 0 if not quoting.</p>':'';
     const lines=record.items.map((line,i)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
       const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="text" inputmode="decimal" pattern="(0*[0-9]{1,8}([.][0-9]{1,2})?|0*100000000([.]0{1,2})?)" title="Enter an AED amount up to 100000000 with up to two decimal places" value="'+(Number.isFinite(line.proposedRahatiRate)?line.proposedRahatiRate:Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
@@ -135,6 +135,7 @@
     dialog.showModal();
   }
   function viewSubmittedQuotation(c,quotation,view='actual'){
+    if(!quotationScopeAligned(c.snags,quotation)){showError('The submitted quotation no longer matches the current scope. Refer to the original manual attachment for the historical price.');return;}
     const template=quotation.template==='standard'?'standard':'detailed';
     c.rahatiQuotationDetails=quotation.details||{};
     const dialog=document.createElement('dialog');
@@ -372,6 +373,18 @@
     const quote=$('supplierQuote');
     if(quote){
       const draft=record.quoteDraft;
+      const prior=record.quotations?.at(-1);
+      const saved=quotationScopeAligned(record.items,prior)?prior:null;
+      // A reopened/resubmission form must start from the last submitted prices, not blank fields.
+      if(!draft&&saved){
+        quote.elements.reference.value=saved.reference||'';
+        quote.elements.template.value=saved.template||'detailed';
+        record.items.forEach((item,i)=>{
+          quote.elements['rate'+i].value=saved.rates[i];
+          quote.elements['contractorRemark'+i].value=saved.contractorRemarks?.[i]||'';
+          retainClientRate(quote.elements['customerRate'+i],saved.customerRates?.[i]);
+        });
+      }
       if(draft){
         quote.elements.reference.value=draft.reference;
         quote.elements.template.value=draft.template;
@@ -381,7 +394,7 @@
           if(!line||['ref','qty','unit','description'].some(key=>line[key]!==item[key]))return;
           quote.elements['rate'+i].value=line.rate??'';
           quote.elements['contractorRemark'+i].value=line.contractorRemark||'';
-          if(quote.elements['customerRate'+i])quote.elements['customerRate'+i].value=line.customerRate??'';
+          retainClientRate(quote.elements['customerRate'+i],line.customerRate);
         });
         if(draft.manualAttachment)quote.elements.manualQuote.after(document.createTextNode('Saved attachment: '+draft.manualAttachment.name));
       }
@@ -397,13 +410,7 @@
         const proposed=customerRates();
         return rahatiClientRates(record.items,rates(),proposed);
       };
-      const suggest=(i)=>{
-        const field=quote.elements['customerRate'+i];
-        if(field&&(field.value===''||field.dataset.suggested==='true')){
-          field.value=suggestedClientPrice(readRate(quote.elements['rate'+i].value));
-          field.dataset.suggested='true';
-        }
-      };
+      const suggest=i=>suggestClientRate(quote.elements['customerRate'+i],readRate(quote.elements['rate'+i].value));
       record.items.forEach((_,i)=>suggest(i));
       const update=()=>{
         const notice=rahatiBudgetNotice(c,rates(),[],customerRates());
@@ -413,9 +420,10 @@
       quote.addEventListener('input',event=>{
         const match=event.target.name?.match(/^rate(\d+)$/);
         if(match)suggest(Number(match[1]));
-        if(event.target.name?.startsWith('customerRate'))delete event.target.dataset.suggested;
+        if(event.target.name?.startsWith('customerRate'))markClientRateManual(event.target);
         update();
       });
+      quote.addEventListener('change',event=>{if(event.target.name?.startsWith('customerRate')){markClientRateManual(event.target);update();}});
       update();
       const preview=(view)=>{
         if(!quote.reportValidity())return;
