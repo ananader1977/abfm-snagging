@@ -97,15 +97,16 @@
       '<label>Work completion period from permit and advance payment (days)<input name="completionDays" type="number" min="1" max="365" step="1" required value="'+e(savedDetails.completionDays||'')+'"></label></fieldset>';
     const hasNonBoq=record.items.some(line=>line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'));
     const nonBoqNotice=hasNonBoq?'<p class="supplier-discount-notice"><strong>Non-BOQ pricing:</strong> New, empty client prices are suggested at actual cost plus 21.1%. Manual and saved prices are retained; enter 0 if not quoting.</p>':'';
+    const editableScope=record.step===3;
     const lines=record.items.map((line,i)=>{
       const nonBoq=line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-');
       const rate='<label class="supplier-rate-field"><span>'+(nonBoq?'Actual cost (AED)':'Vendor rate (AED)')+'</span><input name="rate'+i+'" type="text" inputmode="decimal" pattern="(0*[0-9]{1,8}([.][0-9]{1,2})?|0*100000000([.]0{1,2})?)" title="Enter an AED amount up to 100000000 with up to two decimal places" value="'+(Number.isFinite(line.proposedRahatiRate)?line.proposedRahatiRate:Number.isFinite(line.vendorBudget)?line.vendorBudget:'')+'" required></label>'+
         (nonBoq?'<label class="supplier-rate-field"><span>Client price (AED; enter 0 if not quoting)</span><input name="customerRate'+i+'" type="text" inputmode="decimal" pattern="(0*[0-9]{1,8}([.][0-9]{1,2})?|0*100000000([.]0{1,2})?)" title="Enter an AED amount up to 100000000 with up to two decimal places" required></label>':'');
-      return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description)+'<label class="contractor-remarks-field">Contractor remarks (optional)<textarea name="contractorRemark'+i+'" maxlength="2000" rows="2" placeholder="Enter any scope or BOQ concerns"></textarea></label>',e(line.unit),String(line.qty),photo(line.before,'Before'),rate];
+      return [String(i+1),(nonBoq?'<strong class="nonboq-badge">NON-BOQ</strong>':'BOQ'),e(line.ref),e(line.description)+'<label class="contractor-remarks-field">Contractor remarks (optional)<textarea name="contractorRemark'+i+'" maxlength="2000" rows="2" placeholder="Enter any scope or BOQ concerns"></textarea></label>',(editableScope?'<input name="unit'+i+'" aria-label="Unit item '+(i+1)+'" maxlength="40" required value="'+e(line.unit)+'">':e(line.unit)),(editableScope?'<input name="qty'+i+'" aria-label="Qty item '+(i+1)+'" type="number" min="0.000001" max="100000000" step="any" required value="'+e(line.qty)+'">':String(line.qty)),photo(line.before,'Before'),rate];
     });
     const lineTable=caseRows(['Snag No.','Type','Reference','Scope of work','Unit','Qty','Before photo','Rahati rate'],lines,true);
     return '<p>'+e(record.instructions||'')+'</p>'+nonBoqNotice+'<form id="supplierQuote">'+'<label>Quotation reference<input name="reference" type="text" maxlength="500" placeholder="add reference" class="quotation-reference-input" required></label>'+quoteTerms+
-      lineTable+
+      (editableScope?'<p class="meta">Edit Unit and Qty while RFQ Issued. Save draft to update the RFQ scope for all logins; submitted quotations remain historical.</p>':'')+lineTable+
       '<label class="manual-quotation-upload">Attach your quotation in Rahati’s format (PDF or Excel; required before submission)<input name="manualQuote" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><small class="manual-quotation-help">This file is saved for reference and can be downloaded alongside the actual-cost and client-price quotations.</small>'+
       '<p id="supplierTarget" role="status"></p><label>Quotation format<select name="template"><option value="detailed">Detailed RFQ and rectification</option><option value="standard">Standard service quotation</option></select></label>'+
       '<button id="supplierPreviewActual" type="button">Preview actual-cost quotation</button><button id="supplierPreviewClient" type="button">Preview client-price quotation</button><button id="saveQuoteDraft" type="button" class="secondary">Save draft</button><button type="submit">Submit quotation</button></form>';
@@ -406,14 +407,21 @@
         return {detailed:{...fields},standard:{...fields}};
       };
       const customerRates=()=>record.items.map((line,i)=>(line.source==='Non-BOQ'||String(line.ref||'').startsWith('NBOQ-'))?readRate(quote.elements['customerRate'+i].value):null);
+      const scopeChanges=()=>record.step===3?record.items.flatMap((line,i)=>{
+        const unit=quote.elements['unit'+i].value.trim(),qty=Number(quote.elements['qty'+i].value);
+        return unit!==line.unit||qty!==line.qty?[{index:i,ref:line.ref,unit,qty}]:[];
+      }):[];
+      const currentScope=()=>record.items.map((line,i)=>record.step===3?{...line,unit:quote.elements['unit'+i].value.trim(),qty:Number(quote.elements['qty'+i].value)}:line);
+      const scopePayload=()=>record.step===3?{scopeChanges:scopeChanges()}:{};
+      const validScope=()=>record.step!==3||record.items.every((_,i)=>quote.elements['unit'+i].reportValidity()&&quote.elements['qty'+i].reportValidity()&&Boolean(quote.elements['unit'+i].value.trim()));
       const clientRates=()=>{
         const proposed=customerRates();
-        return rahatiClientRates(record.items,rates(),proposed);
+        return rahatiClientRates(currentScope(),rates(),proposed);
       };
       const suggest=i=>suggestClientRate(quote.elements['customerRate'+i],readRate(quote.elements['rate'+i].value));
       record.items.forEach((_,i)=>suggest(i));
       const update=()=>{
-        const notice=rahatiBudgetNotice(c,rates(),[],customerRates());
+        const notice=rahatiBudgetNotice({...c,snags:currentScope()},rates(),[],customerRates());
         $('supplierTarget').classList.toggle('error',notice.over);
         $('supplierTarget').textContent=notice.text;
       };
@@ -430,19 +438,20 @@
         const current=rates(),proposed=customerRates(),client=clientRates();
         if(current.some(rate=>rate===null)||proposed.some((rate,i)=>(record.items[i].source==='Non-BOQ'||String(record.items[i].ref||'').startsWith('NBOQ-'))&&rate===null))return showError('Enter all Rahati rates and each Non-BOQ client price.');
         c.rahatiQuotationDetails=quotationDetailValues();
-        previewSupplierQuotation(c,quote.elements.reference.value.trim(),current,client,quote.elements.template.value,view);
+        previewSupplierQuotation({...c,snags:currentScope()},quote.elements.reference.value.trim(),current,client,quote.elements.template.value,view);
       };
       $('supplierPreviewActual').onclick=()=>preview('actual');
       $('supplierPreviewClient').onclick=()=>preview('client');
       const draftButton=$('saveQuoteDraft');
       draftButton.onclick=async ()=>{
+        if(!validScope())return showError('Enter a valid unit and positive quantity.');
         draftNotice.textContent='';
         const submit=quote.querySelector('button[type="submit"]');
         draftButton.disabled=submit.disabled=true;
         try{
           const fields=new FormData(quote),file=fields.get('manualQuote');
           const manualAttachment=file?.size?await readManualQuote(file):draft?.manualAttachment||null;
-          await supplierWrite(record,'quote-draft',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),contractorRemarks:contractorRemarks(),template:fields.get('template'),details:quotationDetailValues(),manualAttachment});
+          await supplierWrite(record,'quote-draft',{...scopePayload(),reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),contractorRemarks:contractorRemarks(),template:fields.get('template'),details:quotationDetailValues(),manualAttachment});
           showDraftSaved();
           await loadAssigned();
         }catch(error){showError(error.message);}
@@ -453,7 +462,7 @@
         const manualAttachment=file?.size?await readManualQuote(file):draft?.manualAttachment;
         if(!manualAttachment)throw Error('Attach your quotation in Rahati’s format (PDF or Excel) before submitting.');
         const remarks=contractorRemarks();
-        const notifications=await supplierWrite(record,'quote',{reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),contractorRemarks:remarks,
+        const notifications=await supplierWrite(record,'quote',{...scopePayload(),reference:fields.get('reference'),rates:rates(),customerRates:customerRates(),contractorRemarks:remarks,
           manualAttachment,template:fields.get('template'),details:quotationDetailValues()});
         const notices=notifications.filter(n=>n.event==='contractor-remarks-submitted');
         await loadAssigned('Your actual-cost and client-price quotations were submitted to ABFM.'+(remarks.some(Boolean)?(notices.length&&notices.every(n=>n.status==='sent')?' Operations has been notified of the contractor remarks.':' Contractor remarks saved; Operations email delivery could not be confirmed.') : ''));

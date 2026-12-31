@@ -49,7 +49,7 @@ function supplierCase(c,user,catalog){
     })),
     ...(supplierStage(user,c)==='quotation'&&c.rahatiQuoteDraft?{quoteDraft:c.rahatiQuoteDraft}:{}),
     quotations:c.bids.filter(bid=>bid.supplier===user.supplier).map(bid=>({
-      reference:bid.reference,rates:bid.rates,customerRates:bid.customerRates||[],contractorRemarks:bid.contractorRemarks||[],total:bid.total,customerTotal:bid.customerTotal,manualAttachment:bid.manualAttachment||null,template:bid.template||'detailed',details:bid.details||{}
+      reference:bid.reference,scope:bid.scope,rates:bid.rates,customerRates:bid.customerRates||[],contractorRemarks:bid.contractorRemarks||[],total:bid.total,customerTotal:bid.customerTotal,manualAttachment:bid.manualAttachment||null,template:bid.template||'detailed',details:bid.details||{}
     })),
     ...(submitting?{workOrder:c.order,wcrReference:c.wcr,reportDraft:c.wcrDraft?{reference:c.wcrDraft.reference,remarks:c.wcrDraft.remarks,signature:{name:c.wcrDraft.signature?.name,image:c.wcrDraft.signature?.image},lines:c.wcrDraft.lines?.map(line=>({work:line.work,after:line.after}))}:null,supplierReport:c.supplierWcr?{reference:c.supplierWcr.reference,remarks:c.supplierWcr.remarks,signature:{name:c.supplierWcr.signature?.name,image:c.supplierWcr.signature?.image},lines:c.supplierWcr.lines?.map(line=>({work:line.work}))}:null,verification:c.reinspectionVerification?{engineer:c.reinspectionVerification.engineer,date:c.reinspectionVerification.date,signature:{name:c.reinspectionVerification.signature?.name,image:c.reinspectionVerification.signature?.image}}:null}:{}),
   };

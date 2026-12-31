@@ -60,3 +60,11 @@ test('client quotation, financial report and selected Excel summary use identica
  assert.equal(h.budgetUplift(c,latest),null);assert.equal(h.quotationSummaryData(c,latest),null);
  assert.equal(financialSummary(state)[0].client,null);
 });
+
+test('unit-only RFQ edits cannot make older quote appear aligned with current scope',()=>{
+ const h=harness([]);
+ const snags=[{ref:'NBOQ-1',source:'Non-BOQ',qty:2,unit:'NO'}];
+ const bid={supplier:'Rahati Bayti',rates:[100],customerRates:[125],total:200,scope:[{ref:'NBOQ-1',qty:2,unit:'LM'}]};
+ assert.equal(h.quotationScopeAligned(snags,bid),false);
+ assert.equal(financialSummary({catalog:[],cases:[{id:'SG-1',step:4,snags,bids:[bid]}]})[0].client,null);
+});

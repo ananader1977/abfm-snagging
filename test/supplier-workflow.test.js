@@ -62,3 +62,36 @@ test('Rahati actual uses non-BOQ actual cost while client uses proposed client p
  applySupplierAction(c,rahati,{action:'quote',reference:'RB-MIX',rates:[70,20,10],customerRates:[999,30,0],manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
  assert.deepEqual(c.bids[0].customerRates,[121,30,0]);assert.equal(c.bids[0].total,210);assert.equal(c.bids[0].actualDocumentTotal,210);assert.equal(c.bids[0].customerTotal,332);assert.equal(c.snags[0].rate,121);
 });
+
+test('RFQ scope edit saves qty and unit centrally, retains draft rates, and preserves older quote amounts',()=>{
+ const c=example();
+ c.snags=[{ref:'NBOQ-019',source:'Non-BOQ',description:'Kitchen cabinet to replace',qty:5,unit:'LM',before:'photo',rate:null}];
+ const prior={supplier:'Rahati Bayti',reference:'RB-1',rates:[200],customerRates:[250],total:1000,customerTotal:1250};
+ c.bids=[prior];c.quoteResubmissionRequested=true;
+ const payload={action:'quote-draft',reference:'RB-1',rates:[200],customerRates:[250],scopeChanges:[{index:0,ref:'NBOQ-019',qty:2,unit:'NO'}]};
+ applySupplierAction(c,rahati,payload);
+ assert.equal(c.step,3);assert.equal(c.snags[0].qty,2);assert.equal(c.snags[0].unit,'NO');assert.equal(c.snags[0].before,'photo');
+ assert.equal(c.bids[0].total,1000);assert.equal(c.bids[0].customerTotal,1250);assert.deepEqual(c.bids[0].scope,[{ref:'NBOQ-019',qty:5,unit:'LM'}]);
+ assert.equal(c.rahatiQuoteDraft.lines[0].rate,200);assert.equal(c.rahatiQuoteDraft.lines[0].customerRate,250);
+ assert.equal(c.rahatiQuoteDraft.lines[0].qty,2);
+ assert.match(c.history[0].event,/5 LM → 2 NO/);
+ assert.equal(assignedRecords({cases:[c]},rahati)[0].items[0].qty,2);
+ applySupplierAction(c,rahati,{...payload,action:'quote',scopeChanges:[],manualAttachment:{name:'quote.pdf',mime:'application/pdf',data:'data:application/pdf;base64,JVBERi0xLjQK'}});
+ assert.equal(c.step,4);assert.equal(c.bids[1].total,400);assert.equal(c.bids[1].customerTotal,500);assert.equal(c.bids[0].total,1000);
+ assert.equal(c.rahatiQuoteDraft,undefined);assert.equal(c.quoteResubmissionRequested,undefined);
+});
+test('RFQ scope edits reject invalid or stale rows, unrelated fields, unauthorized accounts and later stages',()=>{
+ const c=example();c.snags[0].unit='LM';
+ const data={action:'quote-draft',rates:[100],customerRates:[null],scopeChanges:[{index:0,ref:'ABFM-1',qty:3,unit:'NO'}]};
+ for(const change of [{qty:0},{qty:-1},{qty:Infinity},{unit:' '},{ref:'OTHER'},{rate:50},{index:8}]){
+   const snapshot=structuredClone(c);
+   assert.throws(()=>applySupplierAction(c,rahati,{...data,scopeChanges:[{...data.scopeChanges[0],...change}]}),e=>e.status===400);
+   assert.deepEqual(c,snapshot);
+ }
+ assert.throws(()=>applySupplierAction(c,client,data),e=>e.status===403);
+ assert.throws(()=>applySupplierAction(c,rahati,{...data,rates:[]}),e=>e.status===400);
+ assert.equal(c.snags[0].qty,2);
+ c.step=4;c.quoteResubmissionRequested=true;
+ assert.throws(()=>applySupplierAction(c,rahati,data),e=>e.status===403);
+ assert.equal(c.snags[0].unit,'LM');
+});

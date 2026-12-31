@@ -414,6 +414,7 @@ function customerPrice(bid,index) {const rate=bid?.customerRates?.[index];return
 function isNonBoq(snag){return snag.source==='Non-BOQ'||String(snag.ref||'').startsWith('NBOQ-');}
 function quotationScopeAligned(lines,bid) {
   if(!bid||!Array.isArray(bid.rates)||!lines.length||bid.rates.length!==lines.length||!Number.isFinite(bid.total)||!lines.every((line,i)=>Number.isFinite(line.qty)&&line.qty>0&&Number.isFinite(bid.rates[i])&&bid.rates[i]>=0))return false;
+  if(bid.scope&&(!Array.isArray(bid.scope)||bid.scope.length!==lines.length||lines.some((line,i)=>['ref','qty','unit'].some(key=>line[key]!==bid.scope[i]?.[key]))))return false;
   return lines.reduce((sum,line,i)=>sum+cents(amount(bid.rates[i],line.qty)),0)===cents(bid.total);
 }
 function currentRahatiBid(c) {

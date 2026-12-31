@@ -51,9 +51,51 @@ function contractorRemarksFor(c,body){
     throw new StorageError(400,'Contractor remarks must match the quotation lines and be at most 2000 characters per line.');
   return body.contractorRemarks.map(x=>x.trim());
 }
+// Scope revisions are allowed only during RFQ Issued; never modify the master BOQ.
+const scopeSnapshot=lines=>lines.map(({ref,unit,qty})=>({ref,unit,qty}));
+function correctedScope(c,changes){
+  if(!Array.isArray(changes)||changes.length>c.snags.length)throw new StorageError(400,'Invalid scope changes.');
+  const touched=new Set(),edits=[];
+  for(const change of changes){
+    const index=change?.index,line=c.snags[index];
+    if(!Number.isInteger(index)||!line||touched.has(index)||change.ref!==line.ref||
+      Object.keys(change).some(k=>!['index','ref','unit','qty'].includes(k)))throw new StorageError(400,'Refresh the RFQ before editing scope.');
+    touched.add(index);
+    const unit=inputText(change.unit,40),qty=change.qty;
+    if(!unit||change.unit.trim().length>40||!Number.isFinite(qty)||qty<=0||qty>1e8)
+      throw new StorageError(400,'Enter a valid unit and positive quantity for item '+(index+1)+'.');
+    if(unit!==line.unit||qty!==line.qty)edits.push({index,unit,qty});
+  }
+  return edits;
+}
 function applySupplierAction(c,user,body,now=new Date(),catalog=null) {
   const stage=supplierStage(user,c);
   const append=event=>c.history.unshift({event,time:now.toISOString()});
+  if(body.scopeChanges!==undefined){
+    if(stage!=='quotation'||c.step!==3||!['quote-draft','quote'].includes(body.action))
+      throw new StorageError(403,'Quantity and unit can only be edited during RFQ Issued.');
+    const edits=correctedScope(c,body.scopeChanges);
+    const candidate=structuredClone(c);
+    if(edits.length){
+      // Save original scope metadata for legacy quotations that match the old scope.
+      for(const bid of candidate.bids){
+        if(!bid.scope&&bid.rates?.length===c.snags.length&&Number.isFinite(bid.total)&&
+          c.snags.reduce((sum,line,i)=>sum+cents(bid.rates[i]*line.qty),0)===cents(bid.total))
+          bid.scope=scopeSnapshot(c.snags);
+      }
+      for(const {index,unit,qty} of edits){
+        const old=candidate.snags[index];
+        candidate.history.unshift({event:'Rahati revised RFQ item '+(index+1)+' · '+old.ref+' · '+old.qty+' '+old.unit+' → '+qty+' '+unit+' · '+(user.username||user.supplier),time:now.toISOString()});
+        candidate.snags[index]={...old,unit,qty};
+      }
+    }
+    const {scopeChanges,...remaining}=body;
+    applySupplierAction(candidate,user,remaining,now,catalog);
+    Object.assign(c,candidate);
+    // The recursive submit removes these fields, which Object.assign alone cannot do.
+    for(const key of Object.keys(c))if(!Object.hasOwn(candidate,key))delete c[key];
+    return;
+  }
   if(body.action==='propose-boq-correction')throw new StorageError(403,'Use Contractor remarks on the quotation instead.');
   if(body.action==='quote-draft'&&stage==='quotation'){
     if(c.boqCorrection?.status==='pending')throw new StorageError(409,'Wait for the BOQ correction review before saving.');
@@ -104,7 +146,7 @@ function applySupplierAction(c,user,body,now=new Date(),catalog=null) {
       throw new StorageError(400,'Enter the quotation date, offer validity, delivery period and completion period before submitting.');
     }
     const contractorRemarks=contractorRemarksFor(c,body);
-    c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,customerTotal,actualDocumentTotal,manualAttachment,details,template,contractorRemarks});
+    c.bids.push({supplier:user.supplier,reference,rates,customerRates,total,customerTotal,actualDocumentTotal,manualAttachment,details,template,contractorRemarks,scope:scopeSnapshot(c.snags)});
     if(contractorRemarks.some(Boolean))append('Rahati submitted contractor remarks on '+contractorRemarks.filter(Boolean).length+' quotation item(s) · '+reference);
     c.step=4;
     const resubmission=Boolean(c.quoteResubmissionRequested);
