@@ -871,7 +871,7 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 }
 
 /* Admin-only database storage indicator, excluded from printed reports. */
-.database-storage-card{width:min(1500px,96%);margin:12px auto 16px;padding:14px 18px;background:#fff;border:1px solid #dddfe6;border-radius:10px}
+.database-storage-card{width:min(1440px,96%);margin:12px auto 16px;padding:14px 20px;background:#fff;border:1px solid #e0e1e6;border-radius:12px}
 .database-storage-top{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .database-storage-top h2{font-size:1.05rem;margin:0;color:#313342}
 .database-storage-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
@@ -892,5 +892,14 @@ body.operations-page .admin-tools[hidden]{display:none!important}
 .database-storage-card:is([data-level="critical"],[data-level="unavailable"]){border-color:#c85046}
 .database-storage-card[data-level="critical"] progress{accent-color:#bd3027}
 .database-storage-card:is([data-level="critical"],[data-level="unavailable"]) .database-storage-status{color:#a32b22;font-weight:600}
-@media(max-width:540px){.database-storage-card{width:calc(100% - 12px);padding:12px}.database-storage-values>div{padding-left:6px}.database-storage-actions{gap:8px}}
+/* Align the Admin navigation, storage, Cases and financial workspace to one responsive column. */
+@media screen{
+  body.admin-page{--admin-content-width:min(1440px,96%)}
+  body.admin-page :is(#caseWorkspace,.admin-workspace-nav,.database-storage-card,.financial-workspace){width:var(--admin-content-width)}
+}
+@media screen and (max-width:720px){
+  body.admin-page{--admin-content-width:calc(100% - 12px)}
+  .database-storage-card{padding:12px}
+}
+@media(max-width:540px){.database-storage-values>div{padding-left:6px}.database-storage-actions{gap:8px}}
 @media print{.database-storage-card{display:none!important}}
