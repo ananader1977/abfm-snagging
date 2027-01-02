@@ -2323,6 +2323,44 @@ async function openFinancialSummary(){
 if($('financialSummary')&&!operationsMode)$('financialSummary').onclick=openFinancialSummary;
 if($('caseWorkspaceTab'))$('caseWorkspaceTab').onclick=()=>showAdminWorkspace(false);
 
+// Admin-only metric: independent of case loading and saves.
+function storageGB(bytes){
+  const gb=bytes/1_000_000_000;
+  return (gb>0&&gb<0.01?'<0.01':gb.toFixed(2))+' GB';
+}
+async function loadDatabaseStorage(){
+  const card=$('databaseStorage'),button=$('databaseStorageRefresh'),status=$('databaseStorageStatus');
+  if(!card||operationsMode||button.disabled)return;
+  button.disabled=true;
+  status.textContent='Checking storage…';
+  try{
+    const response=await fetch('/api/database-storage',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const result=await response.json();
+    if(!response.ok)throw Error(result.error||'Could not read database storage.');
+    if(![result.usedBytes,result.estimatedAvailableBytes,result.totalBytes,result.percentUsed].every(v=>Number.isFinite(v)&&v>=0)||result.totalBytes<=0)throw Error('Invalid storage measurement.');
+    $('databaseStorageUsed').textContent=storageGB(result.usedBytes);
+    $('databaseStorageAvailable').textContent=storageGB(result.estimatedAvailableBytes);
+    $('databaseStorageTotal').textContent=storageGB(result.totalBytes);
+    $('databaseStorageProgress').value=Math.min(100,result.percentUsed);
+    $('databaseStoragePercent').textContent=result.percentUsed.toFixed(1)+'% used';
+    card.dataset.level=result.level;
+    $('databaseStorageFigures').hidden=false;
+    const checked=new Date(result.checkedAt).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+    const warning=result.level==='critical'?'High usage — check physical disk space and plan a storage upgrade now. ':result.level==='warning'?'Approaching capacity — review physical disk space. ':'';
+    status.textContent=warning+'Updated '+checked+' (Dubai time).';
+  }catch(error){
+    // Do not present old numbers as current, or affect the case workspace.
+    const previous=!$('databaseStorageFigures').hidden;
+    status.textContent=previous?'Refresh failed — last displayed figures may be outdated. Retry or check Render.':'Storage status unavailable. Retry or check Render.';
+    card.dataset.level='unavailable';
+  }finally{button.disabled=false;}
+}
+if($('databaseStorage')&&!operationsMode){
+  $('databaseStorageRefresh').onclick=loadDatabaseStorage;
+  loadDatabaseStorage();
+  setInterval(()=>{if(!document.hidden)loadDatabaseStorage();},5*60*1000);
+}
+
 const installApp=$('installApp');
 if(installApp){
   let installPrompt;

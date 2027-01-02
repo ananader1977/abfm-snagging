@@ -9,6 +9,7 @@ const {CentralStorage,StorageError,unpackCaseMedia,committedInspection,caseMedia
 const {assignedRecords,supplierCaseSummary,passwordDigest,verifyPassword}=require('./central-accounts');
 const {applySupplierAction,supplierNoticeTarget,reviewBoqCorrection}=require('./supplier-workflow');
 const {financialSummary}=require('./financial-summary');
+const {createDatabaseStorageMonitor}=require('./database-storage-status');
 if(!process.env.DATABASE_URL)throw new Error('DATABASE_URL is required for centralized storage.');
 const staging=process.env.SNAGGING_STAGE==='true';
 const testSchema=process.env.SNAGGING_TEST_SCHEMA;
@@ -17,6 +18,7 @@ const schema=testSchema||'snagging_stage';
 const pool=new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,statement_timeout:30000,
   ...(staging?{options:'-c search_path='+schema}:{})});
 const storage=new CentralStorage(pool);
+const readDatabaseStorage=createDatabaseStorageMonitor(pool,{capacityGB:process.env.DATABASE_STORAGE_GB??15});
 const { createHash, randomBytes, randomUUID, timingSafeEqual } = require('node:crypto');
 const tls=require('node:tls');
 const smtpUser=process.env.SMTP_USER||'ananader1@gmail.com';
@@ -252,8 +254,8 @@ function requestRole(req,pathname){
   let refererPath='';
   try{refererPath=new URL(req.headers.referer||'','http://localhost').pathname;}
   catch{}
-  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/supplier'))return 'rahati';
-  if((pathname==='/api/state'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/operations'))return 'operations';
+  if((pathname==='/api/state'||pathname==='/api/database-storage'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/supplier'))return 'rahati';
+  if((pathname==='/api/state'||pathname==='/api/database-storage'||pathname==='/app.js'||pathname==='/brand.js'||pathname==='/logout')&&refererPath.startsWith('/operations'))return 'operations';
   if(['/supplier','/supplier.js','/api/assigned','/api/supplier-action'].includes(pathname))return 'rahati';
   if(['/api/boq-correction-review','/api/case-metadata'].includes(pathname)&&refererPath.startsWith('/operations'))return 'operations';
   if(pathname.startsWith('/api/operations-attachment/'))return 'operations';
@@ -343,6 +345,14 @@ async function stateApi(req,res,pathname,session){
       [record.id,record.site,record.building,record.tenantName,record.client,record.quotationReference].filter(Boolean).join(' ').toLocaleLowerCase().includes(query))
       .map(record=>({id:record.id,site:record.site,building:record.building||'',tenantName:record.tenantName||'',step:record.step,assignment:'Under Rahati Bayti'}));
     return respondJson(res,200,{records});
+  }
+  if(pathname==='/api/database-storage'&&req.method==='GET'){
+    if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can view database storage.'});
+    try{return respondJson(res,200,await readDatabaseStorage());}
+    catch(error){
+      console.error('Database storage status unavailable',error.code||error.name);
+      return respondJson(res,503,{error:'Database storage measurement is temporarily unavailable.'});
+    }
   }
   if(pathname==='/api/financial-summary'&&req.method==='GET'){
     if(identity.role!=='abfm')return respondJson(res,403,{error:'Only ABFM administrators can access the financial report.'});

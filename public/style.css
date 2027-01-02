@@ -869,3 +869,28 @@ body.operations-page .admin-tools[hidden]{display:none!important}
     display:none!important;
   }
 }
+
+/* Admin-only database storage indicator, excluded from printed reports. */
+.database-storage-card{width:min(1500px,96%);margin:12px auto 16px;padding:14px 18px;background:#fff;border:1px solid #dddfe6;border-radius:10px}
+.database-storage-top{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.database-storage-top h2{font-size:1.05rem;margin:0;color:#313342}
+.database-storage-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.database-storage-actions a{font-size:.85rem;color:#42516b}
+.database-storage-actions button{margin:0;padding:7px 12px;min-height:34px}
+#databaseStorageFigures[hidden]{display:none!important}
+.database-storage-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.database-storage-values>div{border-left:2px solid #e2e4e8;padding-left:10px;min-width:0}
+.database-storage-values span{display:block;font-size:.78rem;color:#636775}
+.database-storage-values strong{display:block;font-size:clamp(1rem,2vw,1.4rem);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.database-storage-meter{display:flex;gap:12px;align-items:center}
+.database-storage-meter progress{flex:1;min-width:0;height:.8rem;accent-color:#28764e}
+.database-storage-meter strong{font-size:.85rem;white-space:nowrap}
+.database-storage-note,.database-storage-status{margin:6px 0 0;font-size:.78rem;line-height:1.4;color:#656977}
+.database-storage-card[data-level="warning"]{border-color:#dfaa36}
+.database-storage-card[data-level="warning"] progress{accent-color:#ac7500}
+.database-storage-card[data-level="warning"] .database-storage-status{color:#855600;font-weight:600}
+.database-storage-card:is([data-level="critical"],[data-level="unavailable"]){border-color:#c85046}
+.database-storage-card[data-level="critical"] progress{accent-color:#bd3027}
+.database-storage-card:is([data-level="critical"],[data-level="unavailable"]) .database-storage-status{color:#a32b22;font-weight:600}
+@media(max-width:540px){.database-storage-card{width:calc(100% - 12px);padding:12px}.database-storage-values>div{padding-left:6px}.database-storage-actions{gap:8px}}
+@media print{.database-storage-card{display:none!important}}

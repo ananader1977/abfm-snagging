@@ -1,7 +1,20 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ABFM Snagging</title><meta name="theme-color" content="#313342"><link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/app-icon-192.png"><link rel="icon" href="/app-icon-192.png"><link rel="stylesheet" href="/style.css?v=client-quote-print-only-20261231-1"><script defer src="/brand.js?v=nonboq-zero-20261204-1"></script><script defer src="/app.js?v=nonboq-30-markup-20261231-1"></script></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ABFM Snagging</title><meta name="theme-color" content="#313342"><link rel="manifest" href="/app.webmanifest"><link rel="apple-touch-icon" href="/app-icon-192.png"><link rel="icon" href="/app-icon-192.png"><link rel="stylesheet" href="/style.css?v=admin-db-storage-20270102-1"><script defer src="/brand.js?v=nonboq-zero-20261204-1"></script><script defer src="/app.js?v=admin-db-storage-20270102-1"></script></head>
 <body class="admin-page"><header><img id="abfm" alt="Al Bonian FM"><div><strong>Al Bonian FM</strong><small>Snagging and reinstatement</small></div><span class="demo">Local prototype · synthetic data only</span><button class="install secondary" id="installApp" type="button">Install app</button><form class="logout" method="post" action="/logout"><button type="submit">Log out</button></form></header>
 <nav class="admin-workspace-nav" aria-label="Admin workspace"><button id="caseWorkspaceTab" type="button" aria-current="page">Case management</button><button id="financialSummary" type="button" class="secondary">Financial summary</button></nav>
+<section id="databaseStorage" class="database-storage-card" aria-labelledby="databaseStorageHeading">
+  <div class="database-storage-top"><h2 id="databaseStorageHeading">Database storage</h2><div class="database-storage-actions"><a href="https://dashboard.render.com/d/dpg-dc3psk59el5s7399a8j0-a" target="_blank" rel="noopener noreferrer">Render disk metrics</a><button id="databaseStorageRefresh" type="button" class="secondary">Refresh</button></div></div>
+  <div id="databaseStorageFigures" hidden>
+    <div class="database-storage-values">
+      <div><span>Used</span><strong id="databaseStorageUsed">—</strong></div>
+      <div><span>Available (est.)</span><strong id="databaseStorageAvailable">—</strong></div>
+      <div><span>Total allocated</span><strong id="databaseStorageTotal">—</strong></div>
+    </div>
+    <div class="database-storage-meter"><progress id="databaseStorageProgress" max="100" value="0" aria-label="Database storage used"></progress><strong id="databaseStoragePercent">—</strong></div>
+    <p class="database-storage-note">Available is estimated from PostgreSQL database size; physical disk use includes additional files. Confirm actual disk space in Render.</p>
+  </div>
+  <p id="databaseStorageStatus" class="database-storage-status" role="status">Checking storage…</p>
+</section>
 <main id="caseWorkspace">
 <section class="case-browser" aria-label="Search and select cases">
   <div class="case-browser-header">
